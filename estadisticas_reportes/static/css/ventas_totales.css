@@ -154,7 +154,7 @@
 
 .sales-result-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 260px));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
   margin: 18px 0;
 }
@@ -168,6 +168,7 @@
   background: var(--cm-blanco);
   border: 1px solid var(--cm-borde);
   border-radius: 12px;
+  box-shadow: 0 8px 22px rgba(77, 58, 31, .05);
 }
 
 .sales-result-primary {
@@ -208,6 +209,18 @@
   font-size: 24px;
   line-height: 1.12;
   overflow-wrap: anywhere;
+}
+
+.result-detail {
+  margin-top: 3px;
+  color: var(--cm-texto-suave);
+  font-size: 11px;
+}
+
+.sales-margin-note {
+  margin: -6px 0 18px;
+  color: var(--cm-texto-suave);
+  font-size: 12px;
 }
 
 .sales-detail-table {
@@ -294,6 +307,33 @@
   }
 
   .sales-result-grid {
-    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .sales-result-card {
+    min-height: 0;
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 7px;
+    padding: 10px 8px;
+  }
+
+  .result-icon {
+    width: 32px;
+    height: 32px;
+    flex-basis: 32px;
+    font-size: 15px;
+  }
+
+  .result-label {
+    font-size: 10px;
+  }
+
+  .result-value {
+    font-size: 17px;
+  }
+
+  .result-detail {
+    font-size: 9px;
   }
 }
