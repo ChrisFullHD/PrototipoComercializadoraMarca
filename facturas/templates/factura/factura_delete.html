@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Eliminar factura | Comercializadora Marca{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/facturas.css' %}">
+{% endblock %}
+
+{% block content %}
+<main class="factura-delete">
+  <header class="factura-delete__heading">
+    <p class="factura-delete__eyebrow">Documentos de compra</p>
+    <h1>Eliminar factura</h1>
+    <p>Confirma si deseas quitar definitivamente esta factura del sistema.</p>
+  </header>
+
+  <section class="factura-delete__panel" aria-labelledby="factura-delete-title">
+    <div class="factura-delete__warning" role="alert">
+      <span class="factura-delete__warning-icon" aria-hidden="true">
+        <i class="bi bi-exclamation-triangle"></i>
+      </span>
+      <div>
+        <h2 id="factura-delete-title">Esta acción no se puede deshacer</h2>
+        <p>La factura seleccionada se eliminará permanentemente.</p>
+      </div>
+    </div>
+
+    <div class="factura-delete__identity">
+      <p class="factura-delete__label">Factura seleccionada</p>
+      <h3>{{ factura.numero_factura }}</h3>
+      <p><strong>Proveedor:</strong> {{ factura.proveedor|default:"Sin proveedor" }}</p>
+      <p><strong>Fecha de emisión:</strong> {{ factura.fecha_emision|date:"d/m/Y" }}</p>
+      <p><strong>Monto total:</strong> ${{ factura.monto_total }}</p>
+    </div>
+
+    <form method="post" class="factura-delete__actions">
+      {% csrf_token %}
+      <a class="btn factura-delete__secondary" href="{% url 'lista_facturas' %}">Cancelar</a>
+      <button type="submit" class="btn factura-delete__danger">
+        <i class="bi bi-trash" aria-hidden="true"></i>
+        Sí, eliminar factura
+      </button>
+    </form>
+  </section>
+</main>
+{% endblock %}

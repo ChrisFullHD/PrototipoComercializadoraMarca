@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Factura {{ factura.numero_factura }} | Comercializadora Marca{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/facturas.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="facturas-page factura-detail">
+  <header class="facturas-page__heading">
+    <div>
+      <p class="facturas-page__eyebrow">Documentos de compra</p>
+      <h1>Factura {{ factura.numero_factura }}</h1>
+      <p>Detalle de la factura registrada.</p>
+    </div>
+    <a class="btn btn-outline-secondary" href="{% url 'lista_facturas' %}">
+      <i class="bi bi-arrow-left" aria-hidden="true"></i>
+      Volver a facturas
+    </a>
+  </header>
+
+  <section class="facturas-page__panel factura-detail__panel" aria-labelledby="factura-detail-info">
+    <div class="factura-detail__section-heading">
+      <h2 id="factura-detail-info">Información de la factura</h2>
+    </div>
+    <dl class="factura-detail__data-grid">
+      <div>
+        <dt>Número de factura</dt>
+        <dd>{{ factura.numero_factura }}</dd>
+      </div>
+      <div>
+        <dt>Proveedor</dt>
+        <dd>{{ factura.proveedor|default:"Sin proveedor asociado" }}</dd>
+      </div>
+      <div>
+        <dt>Fecha de emisión</dt>
+        <dd>{{ factura.fecha_emision|date:"d/m/Y" }}</dd>
+      </div>
+      <div>
+        <dt>Fecha de vencimiento</dt>
+        <dd>
+          {% if factura.fecha_vencimiento %}
+            {{ factura.fecha_vencimiento|date:"d/m/Y" }}
+          {% else %}
+            No especificada
+          {% endif %}
+        </dd>
+      </div>
+      <div>
+        <dt>Monto total</dt>
+        <dd class="factura-detail__total">${{ factura.monto_total }}</dd>
+      </div>
+      <div>
+        <dt>Fecha de registro</dt>
+        <dd>{{ factura.fecha_registro|date:"d/m/Y H:i" }}</dd>
+      </div>
+      <div>
+        <dt>Estado</dt>
+        <dd>
+          {% if factura.activo %}
+            <span class="facturas-page__status facturas-page__status--active">Activa</span>
+          {% else %}
+            <span class="facturas-page__status facturas-page__status--inactive">Inactiva</span>
+          {% endif %}
+        </dd>
+      </div>
+    </dl>
+  </section>
+
+  <section class="facturas-page__panel factura-detail__panel" aria-labelledby="factura-detail-notes">
+    <div class="factura-detail__section-heading">
+      <h2 id="factura-detail-notes">Observaciones</h2>
+    </div>
+    <p class="factura-detail__notes">
+      {{ factura.observaciones|default:"Sin observaciones adicionales."|linebreaksbr }}
+    </p>
+  </section>
+
+  <section class="facturas-page__panel factura-detail__panel" aria-labelledby="factura-detail-image">
+    <div class="factura-detail__section-heading">
+      <h2 id="factura-detail-image">Documento adjunto</h2>
+      <p>Imagen asociada a la factura</p>
+    </div>
+    <a href="{{ factura.imagen_factura.url }}" target="_blank" rel="noopener">
+      <img
+        class="factura-detail__image"
+        src="{{ factura.imagen_factura.url }}"
+        alt="Imagen de la factura {{ factura.numero_factura }}"
+      >
+    </a>
+  </section>
+</div>
+{% endblock %}
