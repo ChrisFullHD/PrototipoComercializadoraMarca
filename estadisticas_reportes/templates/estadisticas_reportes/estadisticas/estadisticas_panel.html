@@ -34,6 +34,21 @@
     </article>
 
     <article class="metric-card">
+      <span class="metric-icon" aria-hidden="true">
+        <i class="bi bi-percent"></i>
+      </span>
+      <div>
+        <span class="metric-label">Margen de ganancia estimado</span>
+        {% if margen_disponible %}
+        <strong class="metric-value">{{ margen_ganancia|floatformat:2 }}%</strong>
+        <span class="metric-detail">Ganancia estimada: ${{ ganancia_estimada|floatformat:0 }}</span>
+        {% else %}
+        <strong class="metric-value">No disponible</strong>
+        {% endif %}
+      </div>
+    </article>
+
+    <article class="metric-card">
       <span class="metric-icon metric-icon-secondary" aria-hidden="true">
         <i class="bi bi-receipt"></i>
       </span>
@@ -43,6 +58,15 @@
       </div>
     </article>
   </section>
+
+  <p class="statistics-note">
+    Margen calculado como (recaudado menos costo de compra) dividido por recaudado.
+    Es una estimación basada en el costo de compra actual registrado; no descuenta gastos
+    operativos ni impuestos.
+    {% if detalles_sin_costo %}
+      Hay {{ detalles_sin_costo }} detalle(s) por peso sin un peso de producto válido; no se muestra el margen para evitar un resultado incompleto.
+    {% endif %}
+  </p>
 
   <section class="chart-panel" aria-labelledby="chart-title">
     <div class="chart-heading">
