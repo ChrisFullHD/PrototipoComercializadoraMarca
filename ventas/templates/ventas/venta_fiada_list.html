@@ -98,6 +98,11 @@
             <td>${{ f.abono_inicial }}</td>
             <td class="fw-bold">${{ saldo }}</td>
             <td>
+              {% if f.estado_registro == 'ANU' %}
+                <span class="badge text-bg-danger">{{ f.get_estado_registro_display }}</span>
+              {% else %}
+                <span class="badge text-bg-success">{{ f.get_estado_registro_display }}</span>
+              {% endif %}
               {% if f.estado == 'PAG' %}
                 <span class="badge text-bg-success">{{ f.get_estado_display }}</span>
               {% elif f.estado == 'PAR' %}
@@ -116,22 +121,24 @@
                 >
                   <i class="bi bi-eye" aria-hidden="true"></i>
                 </a>
-                <a
-                  href="{% url 'editar_venta_fiada' f.id %}"
-                  class="btn ventas-page__action"
-                  title="Editar"
-                  aria-label="Editar {{ f.cliente_nombre }}"
-                >
-                  <i class="bi bi-pencil" aria-hidden="true"></i>
-                </a>
-                <a
-                  href="{% url 'eliminar_venta_fiada' f.id %}"
-                  class="btn ventas-page__action"
-                  title="Eliminar"
-                  aria-label="Eliminar {{ f.cliente_nombre }}"
-                >
-                  <i class="bi bi-trash" aria-hidden="true"></i>
-                </a>
+                {% if user.is_authenticated and user.perfil.rol.nombre == 'Administrador' and f.estado_registro == 'ACT' %}
+                  <a
+                    href="{% url 'editar_venta_fiada' f.id %}"
+                    class="btn ventas-page__action"
+                    title="Editar"
+                    aria-label="Editar {{ f.cliente_nombre }}"
+                  >
+                    <i class="bi bi-pencil" aria-hidden="true"></i>
+                  </a>
+                  <a
+                    href="{% url 'anular_venta_fiada' f.id %}"
+                    class="btn ventas-page__action"
+                    title="Anular"
+                    aria-label="Anular venta fiada de {{ f.cliente_nombre }}"
+                  >
+                    <i class="bi bi-slash-circle" aria-hidden="true"></i>
+                  </a>
+                {% endif %}
               </div>
             </td>
           </tr>
