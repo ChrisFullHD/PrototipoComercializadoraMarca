@@ -25,33 +25,50 @@
         <i class="bi bi-plus-circle" aria-hidden="true"></i>
         Nueva venta
       </a>
-      <a class="btn btn-outline-danger" href="{% url 'eliminar_venta' venta.id %}">
-        <i class="bi bi-trash" aria-hidden="true"></i>
-        Eliminar venta
-      </a>
+      {% if user.is_authenticated and user.perfil.rol.nombre == 'Administrador' and venta.estado_registro == 'ACT' and venta.medio_pago != 'FIA' %}
+        <a class="btn btn-outline-danger" href="{% url 'anular_venta' venta.id %}">
+          <i class="bi bi-slash-circle" aria-hidden="true"></i>
+          Anular venta
+        </a>
+      {% endif %}
     </div>
   </header>
 
   <section class="ventas-page__panel mb-4" aria-labelledby="resumen-venta-detalle">
     <h2 id="resumen-venta-detalle" class="h5 fw-bold mb-3">Información general</h2>
     <div class="row g-3">
-      <div class="col-12 col-md-3">
+      <div class="col-12 col-sm-6 col-xl">
         <div class="text-secondary small">N.º de venta</div>
         <div class="fw-bold">#{{ venta.id }}</div>
       </div>
-      <div class="col-12 col-md-3">
+      <div class="col-12 col-sm-6 col-xl">
         <div class="text-secondary small">Fecha y hora</div>
         <div class="fw-semibold">{{ venta.fecha_hora|date:"d/m/Y H:i" }}</div>
       </div>
-      <div class="col-12 col-md-3">
+      <div class="col-12 col-sm-6 col-xl">
         <div class="text-secondary small">Medio de pago</div>
         <div><span class="ventas-page__tag">{{ venta.get_medio_pago_display }}</span></div>
       </div>
-      <div class="col-12 col-md-3">
+      <div class="col-12 col-sm-6 col-xl">
+        <div class="text-secondary small">Estado</div>
+        <div>
+          {% if venta.estado_registro == 'ANU' %}
+            <span class="badge text-bg-danger">{{ venta.get_estado_registro_display }}</span>
+          {% else %}
+            <span class="badge text-bg-success">{{ venta.get_estado_registro_display }}</span>
+          {% endif %}
+        </div>
+      </div>
+      <div class="col-12 col-sm-6 col-xl">
         <div class="text-secondary small">Total de la venta</div>
         <div class="fw-bold fs-5">${{ venta.total_venta }}</div>
       </div>
     </div>
+    {% if venta.estado_registro == 'ANU' %}
+      <hr>
+      <h3 class="h6 fw-bold">Datos de anulación</h3>
+      <p class="mb-1">Anulada el {{ venta.fecha_anulacion|date:"d/m/Y H:i" }} por {{ venta.anulada_por.username|default:"Usuario no disponible" }}.</p>
+    {% endif %}
   </section>
 
   <section class="ventas-page__panel" aria-labelledby="detalle-items-title">

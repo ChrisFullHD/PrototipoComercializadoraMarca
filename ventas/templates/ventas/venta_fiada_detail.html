@@ -22,6 +22,9 @@
           {% else %}
             <span class="venta-fiada-detail__status venta-fiada-detail__status--pending">{{ obj.get_estado_display }}</span>
           {% endif %}
+          {% if obj.estado_registro == 'ANU' %}
+            <span class="badge text-bg-danger">{{ obj.get_estado_registro_display }}</span>
+          {% endif %}
         </div>
         <p>Resumen de la cuenta de <strong>{{ obj.cliente_nombre }}</strong>.</p>
       </div>
@@ -30,12 +33,26 @@
           <i class="bi bi-arrow-left" aria-hidden="true"></i>
           Volver al listado
         </a>
-        <a class="btn ventas-page__primary" href="{% url 'editar_venta_fiada' obj.id %}">
-          <i class="bi bi-pencil" aria-hidden="true"></i>
-          Editar
-        </a>
+        {% if user.is_authenticated and user.perfil.rol.nombre == 'Administrador' and obj.estado_registro == 'ACT' %}
+          <a class="btn ventas-page__primary" href="{% url 'editar_venta_fiada' obj.id %}">
+            <i class="bi bi-pencil" aria-hidden="true"></i>
+            Editar
+          </a>
+          <a class="btn btn-outline-danger" href="{% url 'anular_venta_fiada' obj.id %}">
+            <i class="bi bi-slash-circle" aria-hidden="true"></i>
+            Anular fiado
+          </a>
+        {% endif %}
       </div>
     </header>
+
+    {% if obj.estado_registro == 'ANU' %}
+      <section class="alert alert-danger mt-4" aria-labelledby="fiada-cancellation-title">
+        <h2 id="fiada-cancellation-title" class="h6 fw-bold">Datos de anulación</h2>
+        <p class="mb-1">Anulada el {{ obj.fecha_anulacion|date:"d/m/Y H:i" }} por {{ obj.anulada_por.username|default:"Usuario no disponible" }}.</p>
+        <p class="mb-0"><strong>Motivo:</strong> {{ obj.motivo_anulacion|linebreaksbr }}</p>
+      </section>
+    {% endif %}
 
     <section class="venta-fiada-detail__amounts" aria-label="Resumen de montos">
       <article class="venta-fiada-detail__amount-card">

@@ -22,6 +22,53 @@
     </a>
   </header>
 
+  <section class="ventas-page__panel mb-4" aria-labelledby="lector-venta-title">
+    <div class="d-flex flex-wrap align-items-center gap-3">
+      <button
+        type="button"
+        id="toggleLectorVenta"
+        class="btn ventas-page__primary"
+        aria-controls="panelLectorVenta"
+        aria-expanded="false"
+      >
+        <i class="bi bi-upc-scan" aria-hidden="true"></i>
+        Activar lector de códigos
+      </button>
+      <span id="lector-venta-title" class="text-secondary">
+        Escanea un producto para agregarlo a la venta.
+      </span>
+    </div>
+    <div id="panelLectorVenta" class="mt-3" hidden>
+      {% include "componentes/lector_codigo_barras.html" with reader_id="ventas-barcode-reader" action_mode="lookup" confirm_reads="1" %}
+    </div>
+    <div
+      id="resultadoLectorVenta"
+      class="alert alert-info mt-3 mb-0"
+      role="status"
+      aria-live="polite"
+      hidden
+    >
+      <p id="mensajeLectorVenta" class="mb-2"></p>
+      <div id="accionesLectorVenta" class="d-flex flex-wrap gap-2 d-none" hidden>
+        <button type="button" class="btn btn-sm btn-outline-primary d-none" data-accion-lector="unidad" hidden>
+          Agregar 1 unidad
+        </button>
+        <button type="button" class="btn btn-sm btn-outline-primary d-none" data-accion-lector="peso" hidden>
+          Elegir lote e ingresar peso
+        </button>
+        <button type="button" class="btn btn-sm btn-outline-secondary d-none" data-accion-lector="buscar-unidad" hidden>
+          Buscar manualmente por unidad
+        </button>
+        <button type="button" class="btn btn-sm btn-outline-secondary d-none" data-accion-lector="buscar-peso" hidden>
+          Buscar manualmente por peso
+        </button>
+        <button type="button" class="btn btn-sm btn-outline-secondary d-none" data-accion-lector="lector" hidden>
+          Volver al lector USB
+        </button>
+      </div>
+    </div>
+  </section>
+
   <form method="post" id="formRegistrarVenta">
     {% csrf_token %}
 
@@ -63,6 +110,7 @@
                 {% for prod in productos_unidad %}
                 <tr
                   class="fila-unidad"
+                  data-product-id="{{ prod.id }}"
                   data-barcode="{{ prod.codigo_barras|lower }}"
                   data-nombre="{{ prod.nombre|lower }}"
                   data-precio="{{ prod.precio_venta_unidad }}"
@@ -80,7 +128,7 @@
                       min="0"
                       max="{{ prod.unidades_stock }}"
                       step="1"
-                      value="0"
+                      value="{{ prod.cantidad_seleccionada|default:'0' }}"
                       aria-label="Cantidad para {{ prod.nombre }}"
                     >
                   </td>
@@ -103,7 +151,17 @@
           <div class="ventas-page__toolbar">
             <div>
               <h2 id="peso-title">Productos por peso</h2>
-              <p>Ingresa el peso en kilogramos (ej. 0.250 para 250 g).</p>
+              <p>Busca por código de barras o nombre e ingresa el peso en kilogramos (ej. 0.250 para 250 g).</p>
+            </div>
+            <div style="min-width: 240px;">
+              <label class="visually-hidden" for="filtroPeso">Buscar producto por código de barras o nombre</label>
+              <input
+                type="text"
+                id="filtroPeso"
+                class="form-control"
+                placeholder="Buscar código o nombre..."
+                autocomplete="off"
+              >
             </div>
           </div>
 
@@ -111,6 +169,7 @@
             <table class="table table-hover align-middle" id="tablaProductosPeso">
               <thead>
                 <tr>
+                  <th scope="col">Código</th>
                   <th scope="col">Producto</th>
                   <th scope="col">Lote / Venc.</th>
                   <th scope="col">Precio / kg</th>
@@ -123,8 +182,12 @@
                 {% for inst in instancias_peso %}
                 <tr
                   class="fila-peso"
+                  data-product-id="{{ inst.producto_id }}"
+                  data-barcode="{{ inst.producto.codigo_barras|default_if_none:''|lower }}"
+                  data-nombre="{{ inst.producto.nombre|lower }}"
                   data-precio-kg="{{ inst.precio_kg }}"
                 >
+                  <td><code>{{ inst.producto.codigo_barras|default:"Sin código" }}</code></td>
                   <td class="fw-semibold">{{ inst.producto.nombre }}</td>
                   <td>{{ inst.lote.numero_lote }} ({{ inst.lote.fecha_vencimiento|date:"d/m/Y" }})</td>
                   <td>${{ inst.precio_kg }}</td>
@@ -138,7 +201,7 @@
                       min="0"
                       max="{{ inst.cantidad_kg }}"
                       step="0.001"
-                      value="0"
+                      value="{{ inst.cantidad_seleccionada|default:'0' }}"
                       aria-label="Peso en kg para {{ inst.producto.nombre }}"
                     >
                   </td>
@@ -146,7 +209,7 @@
                 </tr>
                 {% empty %}
                 <tr>
-                  <td colspan="6" class="ventas-page__empty">
+                  <td colspan="7" class="ventas-page__empty">
                     No hay productos por peso con stock disponible.
                   </td>
                 </tr>
@@ -172,7 +235,7 @@
             <label for="id_medio_pago" class="form-label fw-semibold">Medio de pago</label>
             <select name="medio_pago" id="id_medio_pago" class="form-select">
               {% for codigo, etiqueta in medios_pago %}
-                <option value="{{ codigo }}">{{ etiqueta }}</option>
+                <option value="{{ codigo }}" {% if medio_pago_seleccionado == codigo %}selected{% endif %}>{{ etiqueta }}</option>
               {% endfor %}
             </select>
           </div>
@@ -192,6 +255,9 @@
                 placeholder="Ej. María González"
                 value="{{ cliente_nombre|default:'' }}"
               >
+              {% if fiado_form.cliente_nombre.errors %}
+                <div class="invalid-feedback d-block">{{ fiado_form.cliente_nombre.errors|join:", " }}</div>
+              {% endif %}
             </div>
 
             <div class="mb-2">
@@ -206,6 +272,9 @@
                 placeholder="Ej. +56 9 1234 5678"
                 value="{{ cliente_telefono|default:'' }}"
               >
+              {% if fiado_form.cliente_telefono.errors %}
+                <div class="invalid-feedback d-block">{{ fiado_form.cliente_telefono.errors|join:", " }}</div>
+              {% endif %}
             </div>
 
             <div class="mb-2">
@@ -221,6 +290,9 @@
                 step="1"
                 value="{{ abono_inicial|default:'0' }}"
               >
+              {% if fiado_form.abono_inicial.errors %}
+                <div class="invalid-feedback d-block">{{ fiado_form.abono_inicial.errors|join:", " }}</div>
+              {% endif %}
             </div>
 
             <div class="mb-2">
@@ -232,8 +304,12 @@
                 name="fecha_vencimiento"
                 id="id_fecha_vencimiento"
                 class="form-control form-control-sm"
+                min="{{ fecha_minima_vencimiento|date:'Y-m-d' }}"
                 value="{{ fecha_vencimiento|default:'' }}"
               >
+              {% if fiado_form.fecha_vencimiento.errors %}
+                <div class="invalid-feedback d-block">{{ fiado_form.fecha_vencimiento.errors|join:", " }}</div>
+              {% endif %}
             </div>
 
             <div>
@@ -247,6 +323,9 @@
                 rows="2"
                 placeholder="Ej. Paga el viernes..."
               >{{ detalle_fiado|default:'' }}</textarea>
+              {% if fiado_form.detalle_fiado.errors %}
+                <div class="invalid-feedback d-block">{{ fiado_form.detalle_fiado.errors|join:", " }}</div>
+              {% endif %}
             </div>
           </div>
 
@@ -275,6 +354,14 @@
 <script>
   (function () {
     const filtroInput = document.getElementById('filtroUnidad');
+    const filtroPesoInput = document.getElementById('filtroPeso');
+    const toggleLectorVenta = document.getElementById('toggleLectorVenta');
+    const panelLectorVenta = document.getElementById('panelLectorVenta');
+    const lectorVenta = panelLectorVenta?.querySelector('[data-barcode-reader]');
+    const resultadoLectorVenta = document.getElementById('resultadoLectorVenta');
+    const mensajeLectorVenta = document.getElementById('mensajeLectorVenta');
+    const accionesLectorVenta = document.getElementById('accionesLectorVenta');
+    const accionesLector = document.querySelectorAll('[data-accion-lector]');
     const filasUnidad = document.querySelectorAll('.fila-unidad');
     const filasPeso = document.querySelectorAll('.fila-peso');
     const totalDisplay = document.getElementById('totalVentaDisplay');
@@ -282,41 +369,103 @@
     const medioPagoSelect = document.getElementById('id_medio_pago');
     const bloqueFiado = document.getElementById('bloqueDatosFiado');
     const inputClienteNombre = document.getElementById('id_cliente_nombre');
+    let productoEscaneadoPendiente = null;
 
     function formatCLP(valor) {
       return '$' + Math.round(valor).toLocaleString('es-CL');
     }
 
-    function agregarProductoAlResumen(nombre, cantidad, subtotal) {
+    function agregarProductoAlResumen(nombre, subtotal, control, detalle) {
       const item = document.createElement('li');
       item.className = 'list-group-item px-0';
+      item.dataset.resumenItem = '';
+      item.dataset.itemType = control.tipo;
+      item.dataset.itemId = control.id;
 
       const fila = document.createElement('div');
       fila.className = 'd-flex justify-content-between align-items-start gap-2';
 
       const descripcion = document.createElement('div');
+      descripcion.className = 'flex-grow-1';
       const nombreProducto = document.createElement('div');
       nombreProducto.className = 'fw-semibold';
       nombreProducto.textContent = nombre;
 
-      const cantidadProducto = document.createElement('small');
-      cantidadProducto.className = 'text-secondary';
-      cantidadProducto.textContent = cantidad;
+      const controlesCantidad = document.createElement('div');
+      controlesCantidad.className = 'd-flex align-items-center flex-wrap gap-2 mt-2';
+
+      if (control.tipo === 'unidad') {
+        const botonDisminuir = document.createElement('button');
+        botonDisminuir.type = 'button';
+        botonDisminuir.className = 'btn btn-sm btn-outline-secondary';
+        botonDisminuir.dataset.resumenAction = 'disminuir';
+        botonDisminuir.setAttribute('aria-label', `Quitar una unidad de ${nombre}`);
+        botonDisminuir.textContent = '−';
+
+        const cantidadProducto = document.createElement('span');
+        cantidadProducto.className = 'small text-secondary';
+        cantidadProducto.textContent = `${control.cantidad} unidad(es)`;
+
+        const botonAumentar = document.createElement('button');
+        botonAumentar.type = 'button';
+        botonAumentar.className = 'btn btn-sm btn-outline-secondary';
+        botonAumentar.dataset.resumenAction = 'aumentar';
+        botonAumentar.setAttribute('aria-label', `Agregar una unidad de ${nombre}`);
+        botonAumentar.textContent = '+';
+        botonAumentar.disabled = control.cantidad >= control.max;
+
+        controlesCantidad.append(botonDisminuir, cantidadProducto, botonAumentar);
+      } else {
+        if (detalle) {
+          const detalleProducto = document.createElement('small');
+          detalleProducto.className = 'd-block text-secondary';
+          detalleProducto.textContent = detalle;
+          descripcion.appendChild(detalleProducto);
+        }
+
+        const inputCantidad = document.createElement('input');
+        inputCantidad.type = 'number';
+        inputCantidad.className = 'form-control form-control-sm input-cantidad-resumen-peso';
+        inputCantidad.style.width = '6.5rem';
+        inputCantidad.min = '0';
+        inputCantidad.max = String(control.max);
+        inputCantidad.step = '0.001';
+        inputCantidad.value = String(control.cantidad);
+        inputCantidad.setAttribute(
+          'aria-label',
+          `Peso en kg para ${nombre}${detalle ? `, ${detalle}` : ''}`
+        );
+
+        const unidadPeso = document.createElement('span');
+        unidadPeso.className = 'small text-secondary';
+        unidadPeso.textContent = 'kg';
+        controlesCantidad.append(inputCantidad, unidadPeso);
+      }
+
+      const botonQuitar = document.createElement('button');
+      botonQuitar.type = 'button';
+      botonQuitar.className = 'btn btn-sm btn-outline-danger';
+      botonQuitar.dataset.resumenAction = 'quitar';
+      botonQuitar.setAttribute('aria-label', `Quitar ${nombre} del resumen`);
+      botonQuitar.textContent = 'Quitar';
+      controlesCantidad.appendChild(botonQuitar);
 
       const precio = document.createElement('strong');
       precio.className = 'text-nowrap';
       precio.textContent = formatCLP(subtotal);
 
-      descripcion.append(nombreProducto, cantidadProducto);
+      descripcion.append(nombreProducto, controlesCantidad);
       fila.append(descripcion, precio);
       item.appendChild(fila);
       resumenProductos.appendChild(item);
     }
 
-    function recalcularTotales() {
+    function recalcularTotales(actualizarResumen = true) {
       let total = 0;
       let productosSeleccionados = 0;
-      resumenProductos.replaceChildren();
+      if (actualizarResumen) {
+        resumenProductos.replaceChildren();
+      }
 
       filasUnidad.forEach((fila) => {
         const precio = parseFloat(fila.dataset.precio || '0');
@@ -328,7 +477,14 @@
 
         if (cant > 0) {
           const nombre = fila.querySelector('td:nth-child(2)').textContent.trim();
-          agregarProductoAlResumen(nombre, `${cant} unidad(es)`, subtotal);
+          if (actualizarResumen) {
+            agregarProductoAlResumen(nombre, subtotal, {
+              tipo: 'unidad',
+              id: fila.querySelector('input[name="producto_unidad_id"]').value,
+              cantidad: cant,
+              max: parseFloat(inputCant.max || '0'),
+            });
+          }
           productosSeleccionados += 1;
         }
       });
@@ -342,14 +498,22 @@
         total += subtotal;
 
         if (kg > 0) {
-          const nombre = fila.querySelector('td').textContent.trim();
-          const cantidad = `${kg.toLocaleString('es-CL', { maximumFractionDigits: 4 })} kg`;
-          agregarProductoAlResumen(nombre, cantidad, subtotal);
+          const nombre = fila.querySelector('td:nth-child(2)').textContent.trim();
+          const lote = fila.querySelector('td:nth-child(3)').textContent.trim();
+          const idInstancia = fila.querySelector('input[name="instancia_peso_id"]').value;
+          if (actualizarResumen) {
+            agregarProductoAlResumen(nombre, subtotal, {
+              tipo: 'peso',
+              id: idInstancia,
+              cantidad: kg,
+              max: parseFloat(inputKg.max || '0'),
+            }, `Lote: ${lote}`);
+          }
           productosSeleccionados += 1;
         }
       });
 
-      if (productosSeleccionados === 0) {
+      if (actualizarResumen && productosSeleccionados === 0) {
         const vacio = document.createElement('li');
         vacio.className = 'list-group-item text-secondary px-0';
         vacio.textContent = 'No hay productos seleccionados.';
@@ -358,6 +522,79 @@
 
       totalDisplay.textContent = formatCLP(total);
     }
+
+    function buscarInputCantidadResumen(item) {
+      const esUnidad = item.dataset.itemType === 'unidad';
+      const filas = esUnidad ? filasUnidad : filasPeso;
+      const nombreId = esUnidad ? 'producto_unidad_id' : 'instancia_peso_id';
+      const nombreCantidad = esUnidad ? '.input-cantidad-unidad' : '.input-cantidad-kg';
+      const fila = Array.from(filas).find((elemento) => {
+        const idInput = elemento.querySelector(`input[name="${nombreId}"]`);
+        return idInput && idInput.value === item.dataset.itemId;
+      });
+      return fila ? fila.querySelector(nombreCantidad) : null;
+    }
+
+    resumenProductos.addEventListener('click', function (event) {
+      const boton = event.target.closest('button[data-resumen-action]');
+      if (!boton) return;
+
+      const item = boton.closest('[data-resumen-item]');
+      const inputCantidad = item && buscarInputCantidadResumen(item);
+      if (!inputCantidad) {
+        console.error('No se encontró la cantidad original del producto seleccionado.');
+        return;
+      }
+
+      const accion = boton.dataset.resumenAction;
+      const cantidadActual = parseFloat(inputCantidad.value || '0');
+      if (accion === 'quitar') {
+        inputCantidad.value = '0';
+      } else if (item.dataset.itemType === 'unidad' && accion === 'aumentar') {
+        const maximo = parseFloat(inputCantidad.max || '0');
+        if (cantidadActual < maximo) {
+          inputCantidad.value = String(cantidadActual + 1);
+        }
+      } else if (item.dataset.itemType === 'unidad' && accion === 'disminuir') {
+        inputCantidad.value = String(Math.max(0, cantidadActual - 1));
+      }
+
+      recalcularTotales();
+    });
+
+    resumenProductos.addEventListener('change', function (event) {
+      const inputResumen = event.target.closest('.input-cantidad-resumen-peso');
+      if (!inputResumen) return;
+
+      const item = inputResumen.closest('[data-resumen-item]');
+      const inputCantidad = item && buscarInputCantidadResumen(item);
+      if (!inputCantidad) {
+        console.error('No se encontró la cantidad original del producto por peso.');
+        return;
+      }
+
+      inputCantidad.value = inputResumen.value;
+      recalcularTotales();
+    });
+
+    resumenProductos.addEventListener('input', function (event) {
+      const inputResumen = event.target.closest('.input-cantidad-resumen-peso');
+      if (!inputResumen) return;
+
+      const item = inputResumen.closest('[data-resumen-item]');
+      const inputCantidad = item && buscarInputCantidadResumen(item);
+      if (!inputCantidad) {
+        console.error('No se encontró la cantidad original del producto por peso.');
+        return;
+      }
+
+      inputCantidad.value = inputResumen.value;
+      const kg = parseFloat((inputResumen.value || '0').replace(',', '.'));
+      const precioKg = parseFloat(inputCantidad.closest('.fila-peso').dataset.precioKg || '0');
+      const subtotal = kg > 0 ? precioKg * kg : 0;
+      item.querySelector('strong').textContent = formatCLP(subtotal);
+      recalcularTotales(false);
+    });
 
     function toggleBloqueFiado() {
       if (!medioPagoSelect || !bloqueFiado) return;
@@ -368,6 +605,176 @@
         inputClienteNombre.required = esFiado;
       }
     }
+
+    function mostrarResultadoLector(mensaje, tipo, acciones) {
+      resultadoLectorVenta.className = `alert alert-${tipo} mt-3 mb-0`;
+      mensajeLectorVenta.textContent = mensaje;
+      resultadoLectorVenta.hidden = false;
+      accionesLectorVenta.hidden = acciones.length === 0;
+      accionesLectorVenta.classList.toggle('d-none', acciones.length === 0);
+      accionesLector.forEach((accion) => {
+        const mostrar = acciones.includes(accion.dataset.accionLector);
+        accion.hidden = !mostrar;
+        accion.classList.toggle('d-none', !mostrar);
+      });
+    }
+
+    function ocultarAccionesLector() {
+      productoEscaneadoPendiente = null;
+      accionesLectorVenta.hidden = true;
+      accionesLectorVenta.classList.add('d-none');
+      accionesLector.forEach((accion) => {
+        accion.hidden = true;
+        accion.classList.add('d-none');
+      });
+    }
+
+    function filtrarPorProducto(input, producto) {
+      input.value = producto.barcode || producto.name;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+
+    function agregarUnidadEscaneada(producto) {
+      const fila = Array.from(filasUnidad).find(
+        (item) => item.dataset.productId === String(producto.id)
+      );
+      if (!fila) {
+        mostrarResultadoLector(
+          `No hay stock unitario disponible para "${producto.name}".`,
+          'warning',
+          []
+        );
+        return;
+      }
+
+      const inputCantidad = fila.querySelector('.input-cantidad-unidad');
+      const cantidadActual = parseInt(inputCantidad.value || '0', 10);
+      const stockMaximo = parseInt(inputCantidad.max || '0', 10);
+      if (cantidadActual >= stockMaximo) {
+        mostrarResultadoLector(
+          `Stock insuficiente para "${producto.name}".`,
+          'warning',
+          []
+        );
+        return;
+      }
+
+      filtrarPorProducto(filtroInput, producto);
+      inputCantidad.value = cantidadActual + 1;
+      inputCantidad.dispatchEvent(new Event('input', { bubbles: true }));
+      fila.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      mostrarResultadoLector(
+        `Se agregó 1 unidad de "${producto.name}" al resumen.`,
+        'success',
+        []
+      );
+    }
+
+    function mostrarLotesEscaneados(producto) {
+      const filasProducto = Array.from(filasPeso).filter(
+        (item) => item.dataset.productId === String(producto.id)
+      );
+      if (filasProducto.length === 0) {
+        mostrarResultadoLector(
+          `No hay stock disponible por peso para "${producto.name}".`,
+          'warning',
+          []
+        );
+        return;
+      }
+
+      filtrarPorProducto(filtroPesoInput, producto);
+      filasProducto.forEach((fila) => fila.classList.add('table-warning'));
+      filasProducto[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+      mostrarResultadoLector(
+        `Producto por peso encontrado. ${filasProducto.length > 1 ? 'Elige uno de los lotes disponibles y' : 'Ingresa'} el peso en kg manualmente.`,
+        'success',
+        ['lector']
+      );
+    }
+
+    function procesarProductoEscaneado(producto) {
+      ocultarAccionesLector();
+      const filasUnidadProducto = Array.from(filasUnidad).filter(
+        (item) => item.dataset.productId === String(producto.id)
+      );
+      const filasPesoProducto = Array.from(filasPeso).filter(
+        (item) => item.dataset.productId === String(producto.id)
+      );
+
+      if (filasUnidadProducto.length && filasPesoProducto.length) {
+        productoEscaneadoPendiente = producto;
+        mostrarResultadoLector(
+          `"${producto.name}" tiene stock por unidad y por peso. Elige cómo agregarlo.`,
+          'info',
+          ['unidad', 'peso']
+        );
+      } else if (filasUnidadProducto.length) {
+        agregarUnidadEscaneada(producto);
+      } else if (filasPesoProducto.length) {
+        mostrarLotesEscaneados(producto);
+      } else {
+        mostrarResultadoLector(
+          `"${producto.name}" está registrado, pero no tiene stock disponible para la venta.`,
+          'warning',
+          ['lector']
+        );
+      }
+    }
+
+    if (toggleLectorVenta && panelLectorVenta) {
+      toggleLectorVenta.addEventListener('click', function () {
+        const mostrarLector = panelLectorVenta.hidden;
+        panelLectorVenta.hidden = !mostrarLector;
+        toggleLectorVenta.setAttribute('aria-expanded', String(mostrarLector));
+        toggleLectorVenta.innerHTML = mostrarLector
+          ? '<i class="bi bi-upc-scan" aria-hidden="true"></i> Ocultar lector'
+          : '<i class="bi bi-upc-scan" aria-hidden="true"></i> Activar lector de códigos';
+
+        if (mostrarLector) {
+          lectorVenta?.querySelector('[data-barcode-input]')?.focus();
+        } else {
+          lectorVenta?.barcodeReader?.stopCamera();
+        }
+      });
+    }
+
+    lectorVenta?.addEventListener('barcode:product-found', function (event) {
+      procesarProductoEscaneado(event.detail.product);
+    });
+
+    lectorVenta?.addEventListener('barcode:product-not-found', function (event) {
+      productoEscaneadoPendiente = null;
+      mostrarResultadoLector(
+        `Producto no encontrado para el código ${event.detail.code}. Puedes buscar manualmente otro producto en las tablas.`,
+        'warning',
+        ['buscar-unidad', 'buscar-peso', 'lector']
+      );
+    });
+
+    accionesLector.forEach((accion) => {
+      accion.addEventListener('click', function () {
+        const tipoAccion = this.dataset.accionLector;
+        if (tipoAccion === 'unidad' && productoEscaneadoPendiente) {
+          agregarUnidadEscaneada(productoEscaneadoPendiente);
+          ocultarAccionesLector();
+        } else if (tipoAccion === 'peso' && productoEscaneadoPendiente) {
+          mostrarLotesEscaneados(productoEscaneadoPendiente);
+          productoEscaneadoPendiente = null;
+        } else if (tipoAccion === 'buscar-unidad') {
+          filtroInput?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          filtroInput?.focus();
+          ocultarAccionesLector();
+        } else if (tipoAccion === 'buscar-peso') {
+          filtroPesoInput?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          filtroPesoInput?.focus();
+          ocultarAccionesLector();
+        } else if (tipoAccion === 'lector') {
+          lectorVenta?.querySelector('[data-barcode-input]')?.focus();
+          ocultarAccionesLector();
+        }
+      });
+    });
 
     if (filtroInput) {
       filtroInput.addEventListener('input', function () {
@@ -399,6 +806,25 @@
             this.value = '';
             filasUnidad.forEach((f) => (f.style.display = ''));
           }
+        }
+      });
+    }
+
+    if (filtroPesoInput) {
+      filtroPesoInput.addEventListener('input', function () {
+        const termino = this.value.trim().toLowerCase();
+        filasPeso.forEach((fila) => {
+          fila.classList.remove('table-warning');
+          const barcode = (fila.dataset.barcode || '').toLowerCase();
+          const nombre = (fila.dataset.nombre || '').toLowerCase();
+          const coincide = !termino || barcode.includes(termino) || nombre.includes(termino);
+          fila.style.display = coincide ? '' : 'none';
+        });
+      });
+
+      filtroPesoInput.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') {
+          e.preventDefault();
         }
       });
     }
