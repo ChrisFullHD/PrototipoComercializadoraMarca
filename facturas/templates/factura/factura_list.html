@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Facturas | Comercializadora Marca{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/facturas.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="facturas-page">
+  <header class="facturas-page__heading">
+    <div>
+      <p class="facturas-page__eyebrow">Documentos de compra</p>
+      <h1>Facturas</h1>
+      <p>Consulta las facturas registradas. Es ideal que se asocien a proveedores</p>
+    </div>
+    {% if es_administrador %}
+    <a class="btn facturas-page__primary" href="{% url 'crear_factura' %}">
+      <i class="bi bi-plus-circle" aria-hidden="true"></i>
+      Registrar factura
+    </a>
+    {% endif %}
+  </header>
+
+  <section class="facturas-page__panel" aria-labelledby="facturas-list-title">
+    <div class="facturas-page__toolbar">
+      <div>
+        <h2 id="facturas-list-title">Listado de facturas</h2>
+        <p>
+          Mostrando facturas
+          {% if mostrar_inactivas %} activas e inactivas
+          {% else %} activas{% endif %}
+        </p>
+      </div>
+
+      <div class="d-flex flex-column flex-lg-row align-items-lg-center gap-3">
+        <form method="get" class="facturas-page__search" role="search">
+          <label class="visually-hidden" for="facturas-search">Buscar factura</label>
+          <input
+            class="form-control"
+            id="facturas-search"
+            type="search"
+            name="q"
+            value="{{ q }}"
+            placeholder="Buscar por número o proveedor..."
+          >
+          {% if mostrar_inactivas %}
+          <input type="hidden" name="mostrar_inactivas" value="1">
+          {% endif %}
+          <button class="btn facturas-page__search-button" type="submit" aria-label="Buscar">
+            <i class="bi bi-search" aria-hidden="true"></i>
+          </button>
+        </form>
+
+        {% if es_administrador %}
+        <form method="get" class="d-flex align-items-center gap-2">
+          <input type="hidden" name="q" value="{{ q }}">
+          <div class="form-check form-switch mb-0">
+            <input
+              class="form-check-input"
+              type="checkbox"
+              role="switch"
+              id="mostrar-inactivas"
+              name="mostrar_inactivas"
+              value="1"
+              onchange="this.form.submit()"
+              {% if mostrar_inactivas %}checked{% endif %}
+            >
+            <label class="form-check-label" for="mostrar-inactivas">
+              Mostrar facturas inactivas
+            </label>
+          </div>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="facturas-page__table-wrap">
+      <table class="table table-hover align-middle">
+        <thead>
+          <tr>
+            <th scope="col">Factura</th>
+            <th scope="col">Proveedor</th>
+            <th scope="col">Emisión</th>
+            <th scope="col">Vencimiento</th>
+            <th scope="col">Monto total</th>
+            <th scope="col">Estado</th>
+            <th scope="col">Acciones</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for factura in facturas %}
+          <tr>
+            <td>
+              <a
+                class="facturas-page__number"
+                href="{% url 'detalle_factura' factura.pk %}"
+                aria-label="Ver detalle de factura {{ factura.numero_factura }}"
+              >
+                {{ factura.numero_factura }}
+              </a>
+            </td>
+            <td>{{ factura.proveedor|default:"Sin proveedor asociado" }}</td>
+            <td>{{ factura.fecha_emision|date:"d/m/Y" }}</td>
+            <td>{{ factura.fecha_vencimiento|date:"d/m/Y"|default:"—" }}</td>
+            <td>${{ factura.monto_total }}</td>
+            <td>
+              {% if factura.activo %}
+              <span class="facturas-page__status facturas-page__status--active">Activa</span>
+              {% else %}
+              <span class="facturas-page__status facturas-page__status--inactive">Inactiva</span>
+              {% endif %}
+            </td>
+            <td>
+              <div class="facturas-page__actions">
+                <a
+                  href="{% url 'detalle_factura' factura.pk %}"
+                  class="btn facturas-page__action facturas-page__action--detail"
+                  title="Ver detalle"
+                  aria-label="Ver detalle de factura {{ factura.numero_factura }}"
+                >
+                  <i class="bi bi-eye" aria-hidden="true"></i>
+                </a>
+                {% if es_administrador %}
+                <a
+                  href="{% url 'editar_factura' factura.pk %}"
+                  class="btn facturas-page__action facturas-page__action--edit"
+                  title="Editar"
+                  aria-label="Editar factura {{ factura.numero_factura }}"
+                >
+                  <i class="bi bi-pencil" aria-hidden="true"></i>
+                </a>
+                <a
+                  href="{% url 'eliminar_factura' factura.pk %}"
+                  class="btn facturas-page__action facturas-page__action--delete"
+                  title="Eliminar"
+                  aria-label="Eliminar factura {{ factura.numero_factura }}"
+                >
+                  <i class="bi bi-trash" aria-hidden="true"></i>
+                </a>
+                {% endif %}
+              </div>
+            </td>
+          </tr>
+          {% empty %}
+          <tr>
+            <td colspan="7" class="facturas-page__empty">
+              {% if q %}
+              No se encontraron facturas que coincidan con la búsqueda.
+              {% else %}
+              Aún no hay facturas disponibles.
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{% endblock %}

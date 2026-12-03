@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% load static %}
+{% load crispy_forms_tags %}
+
+{% block title %}{{ accion }} factura | Comercializadora Marca{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/facturas.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="factura-form-page">
+  <header class="factura-form-page__heading">
+    <div>
+      <p class="factura-form-page__eyebrow">Documentos de compra</p>
+      <h1>{{ accion }} factura</h1>
+      <p>Completa los datos de la factura y su documento adjunto.</p>
+    </div>
+    <a class="btn factura-form-page__secondary" href="{% url 'lista_facturas' %}">
+      <i class="bi bi-arrow-left" aria-hidden="true"></i>
+      Volver a facturas
+    </a>
+  </header>
+
+  <section class="factura-form-page__panel" aria-labelledby="factura-form-title">
+    <form method="post" enctype="multipart/form-data">
+      {% csrf_token %}
+      {% if form.non_field_errors %}
+      <div class="alert alert-danger" role="alert">{{ form.non_field_errors }}</div>
+      {% endif %}
+
+      <div class="factura-form-page__section">
+        <div class="factura-form-page__section-heading">
+          <h2 id="factura-form-title">Información de la factura</h2>
+          <p>Datos del proveedor, fechas, monto y estado del documento.</p>
+        </div>
+        <div class="row g-4">
+          <div class="col-12">{{ form.imagen_factura|as_crispy_field }}</div>
+          <div class="factura-form-page__section-heading">
+            <p>* Formatos de imagen soportados: JPG, JPEG, WEBP y PNG.</p>
+          </div>
+          <div class="col-12 col-md-6">{{ form.numero_factura|as_crispy_field }}</div>
+          <div class="col-12 col-md-6">{{ form.proveedor|as_crispy_field }}</div>
+          <div class="col-12 col-md-6">{{ form.fecha_emision|as_crispy_field }}</div>
+          <div class="col-12 col-md-6">{{ form.fecha_vencimiento|as_crispy_field }}</div>
+          <div class="col-12 col-md-6">{{ form.monto_total|as_crispy_field }}</div>
+          <div class="col-12 col-md-6">{{ form.activo|as_crispy_field }}</div>
+          <div class="col-12">{{ form.observaciones|as_crispy_field }}</div>
+        </div>
+      </div>
+
+      <div class="factura-form-page__actions">
+        <a class="btn factura-form-page__secondary" href="{% url 'lista_facturas' %}">Cancelar</a>
+        <button class="btn factura-form-page__primary" type="submit">
+          <i class="bi bi-check2-circle" aria-hidden="true"></i>
+          {% if accion == "Editar" %}Guardar cambios{% else %}Guardar factura{% endif %}
+        </button>
+      </div>
+    </form>
+  </section>
+</div>
+{% endblock %}
