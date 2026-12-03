@@ -1,5 +1,5 @@
 {% load static %}
-{% with reader_id=reader_id|default:"barcode-reader" action_mode=action_mode|default:"lookup" %}
+{% with reader_id=reader_id|default:"barcode-reader" action_mode=action_mode|default:"lookup" confirm_reads=confirm_reads|default:'' %}
 <link rel="stylesheet" href="{% static 'css/lector_codigo_barras.css' %}" />
 <section
   class="barcode-reader"
@@ -7,6 +7,7 @@
   data-lookup-url="{% url 'buscar_producto_codigo' %}"
   data-target-input="{{ target_input|default:'' }}"
   data-action-mode="{{ action_mode }}"
+  data-confirm-reads="{{ confirm_reads }}"
   aria-labelledby="{{ reader_id }}-title"
 >
   <header class="barcode-reader__header">
