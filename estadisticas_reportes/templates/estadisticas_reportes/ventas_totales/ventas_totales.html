@@ -81,6 +81,21 @@
     </article>
 
     <article class="sales-result-card">
+      <span class="result-icon" aria-hidden="true">
+        <i class="bi bi-percent"></i>
+      </span>
+      <div>
+        <span class="result-label">Margen de ganancia estimado</span>
+        {% if margen_disponible %}
+        <strong class="result-value">{{ margen_ganancia|floatformat:2 }}%</strong>
+        <span class="result-detail">Ganancia estimada: ${{ ganancia_estimada|floatformat:0 }}</span>
+        {% else %}
+        <strong class="result-value">No disponible</strong>
+        {% endif %}
+      </div>
+    </article>
+
+    <article class="sales-result-card">
       <span class="result-icon result-icon-secondary" aria-hidden="true">
         <i class="bi bi-receipt"></i>
       </span>
@@ -90,6 +105,13 @@
       </div>
     </article>
   </section>
+
+  <p class="sales-margin-note">
+    Margen calculado con el costo de compra registrado actualmente; no descuenta gastos operativos ni impuestos.
+    {% if detalles_sin_costo %}
+      Hay {{ detalles_sin_costo }} detalle(s) por peso sin un peso de producto válido; no se muestra el margen para evitar un resultado incompleto.
+    {% endif %}
+  </p>
 
   <section class="sales-detail-panel" aria-labelledby="sales-detail-title">
     <div class="sales-detail-heading">

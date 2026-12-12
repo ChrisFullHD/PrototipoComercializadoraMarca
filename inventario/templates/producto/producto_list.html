@@ -25,15 +25,18 @@
       </div>
       <div>
         <h1>Inventario de productos</h1>
-        <p>Productos unitarios y sus instancias en stock.</p>
+        <p>Listado de todos los productos registrados en el sistema.</p>
+      </div>
+      <div class="inventory-heading-actions">
+        {% include "componentes/inventario_ayuda.html" with help_section="productos" help_titulo="productos" %}
       </div>
     </header>
 
-    <section class="inventory-section" aria-labelledby="productos-unitarios-heading">
+    <section class="inventory-section" aria-labelledby="productos-heading">
       <div class="inventory-section-heading">
         <div>
-          <h2 id="productos-unitarios-heading">Producto unitario</h2>
-          <p>Catálogo de productos, precios y stock total</p>
+          <h2 id="productos-heading">Productos</h2>
+          <p>Catálogo de productos, modalidades de venta y stock total</p>
         </div>
         <a class="inventory-add-button" href="{% url 'producto_crear' %}">
           <i class="bi bi-plus-lg" aria-hidden="true"></i> Agregar producto
@@ -46,141 +49,78 @@
               <th scope="col">Código de barras</th>
               <th scope="col">Producto</th>
               <th scope="col">Categoría</th>
-              <th scope="col">Stock (unidades)</th>
-              <th scope="col">Peso (KG, L)</th>
-              <th scope="col">Compra</th>
+              <th scope="col">Modalidad</th>
+              <th scope="col">Stock total</th>
+              <th scope="col">Conservación</th>
               <th scope="col">Venta</th>
+              <th scope="col">Compra neta</th>
+              <th scope="col">Venta neta</th>
+              <th scope="col">Impuesto</th>
+              <th scope="col">Estado</th>
               <th scope="col">Acciones</th>
             </tr>
           </thead>
           <tbody>
-            {% for producto in producto_unitario %}
+            {% for producto in productos %}
               <tr>
-                <td>{{ producto.codigo_barras }}</td>
+                <td>{{ producto.codigo_barras|default:"Sin código" }}</td>
                 <td>
-                  {% if producto.imagen %}
-                    <img class="inventory-product-image" src="{{ producto.imagen.url }}" alt="" />
-                  {% endif %}
-                  <span class="inventory-product-name">{{ producto.nombre }}</span>
+                  <div class="inventory-product-cell">
+                    {% if producto.imagen %}
+                      <img class="inventory-product-image" src="{{ producto.imagen.url }}" alt="Imagen de {{ producto.nombre }}" />
+                    {% else %}
+                      <div class="inventory-product-image inventory-product-image-placeholder" aria-hidden="true">
+                        <i class="bi bi-box-seam"></i>
+                      </div>
+                    {% endif %}
+                    <span class="inventory-product-name">{{ producto.nombre }}</span>
+                  </div>
                 </td>
                 <td>{{ producto.categoria.nombre }}</td>
-                <td>{{ producto.unidades_stock }}</td>
-                <td>{{ producto.peso_kg }}</td>
-                <td>${{ producto.precio_compra_unidad }}</td>
-                <td>${{ producto.precio_venta_unidad }}</td>
+                <td>{{ producto.get_tipo_venta_display }}</td>
+                <td>
+                  {% if producto.tipo_venta == 'UNI' %}
+                    {{ producto.stock_total|floatformat:0 }}
+                  {% else %}
+                    {{ producto.stock_total }}
+                  {% endif %}
+                </td>
+                <td>{{ producto.get_tipo_conservacion_display }}</td>
+                <td>${{ producto.precio_venta_con_iva|floatformat:-2 }}</td>
+                <td>${{ producto.precio_compra_neto|floatformat:-2 }}</td>
+                <td>${{ producto.precio_venta_neto|floatformat:-2 }}</td>
+                <td>{{ producto.get_tipo_impuesto_display }}</td>
+                <td>
+                  {% if producto.estado == 'ACT' %}
+                    <span class="inventory-status-badge inventory-status-active">Activo</span>
+                  {% else %}
+                    <span class="inventory-status-badge inventory-status-inactive">Inactivo</span>
+                  {% endif %}
+                </td>
                 <td>
                   <div class="inventory-row-actions">
                     <a class="inventory-icon-button" href="{% url 'producto_editar' pk=producto.pk %}" aria-label="Modificar {{ producto.nombre }}" title="Modificar">
                       <i class="bi bi-pencil" aria-hidden="true"></i>
                     </a>
-                    <a class="inventory-icon-button inventory-delete-link" href="{% url 'producto_eliminar' pk=producto.pk %}" aria-label="Eliminar {{ producto.nombre }}" title="Eliminar">
-                      <i class="bi bi-trash" aria-hidden="true"></i>
-                    </a>
+                    <form method="post" action="{% url 'producto_cambiar_estado' pk=producto.pk %}">
+                      {% csrf_token %}
+                      {% if producto.estado == 'ACT' %}
+                        <input type="hidden" name="estado" value="INA" />
+                        <button class="inventory-icon-button inventory-delete-link" type="submit" aria-label="Desactivar {{ producto.nombre }}" title="Desactivar">
+                          <i class="bi bi-toggle-off" aria-hidden="true"></i>
+                        </button>
+                      {% else %}
+                        <input type="hidden" name="estado" value="ACT" />
+                        <button class="inventory-icon-button" type="submit" aria-label="Activar {{ producto.nombre }}" title="Activar">
+                          <i class="bi bi-toggle-on" aria-hidden="true"></i>
+                        </button>
+                      {% endif %}
+                    </form>
                   </div>
                 </td>
               </tr>
             {% empty %}
-              <tr><td class="inventory-empty" colspan="8">Todavía no hay productos unitarios registrados.</td></tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <section class="inventory-section" aria-labelledby="instancias-unitarias-heading">
-      <div class="inventory-section-heading">
-        <div>
-          <h2 id="instancias-unitarias-heading">Lotes de productos envasados (unitarios)</h2>
-          <p>Productos mostrados por cada lote que hay dentro del inventario</p>
-        </div>
-        <a class="inventory-add-button" href="{% url 'instancia_unitaria_crear' %}">
-          <i class="bi bi-plus-lg" aria-hidden="true"></i> Agregar instancia
-        </a>
-      </div>
-      <div class="inventory-table-wrap">
-        <table class="inventory-table">
-          <thead>
-            <tr>
-              <th scope="col">Producto</th>
-              <th scope="col">Código de barras</th>
-              <th scope="col">Lote</th>
-              <th scope="col">Vencimiento</th>
-              <th scope="col">Acciones</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for instancia in instancias_producto_unitario %}
-              <tr>
-                <td>{{ instancia.producto.nombre }}</td>
-                <td>{{ instancia.producto.codigo_barras }}</td>
-                <td>{{ instancia.lote.numero_lote }}</td>
-                <td>{{ instancia.lote.fecha_vencimiento|date:"d/m/Y" }}</td>
-                <td>
-                  <div class="inventory-row-actions">
-                    <a class="inventory-icon-button" href="{% url 'instancia_unitaria_editar' pk=instancia.pk %}" aria-label="Modificar instancia de {{ instancia.producto.nombre }}" title="Modificar">
-                      <i class="bi bi-pencil" aria-hidden="true"></i>
-                    </a>
-                    <a class="inventory-icon-button inventory-delete-link" href="{% url 'instancia_unitaria_eliminar' pk=instancia.pk %}" aria-label="Eliminar instancia de {{ instancia.producto.nombre }}" title="Eliminar">
-                      <i class="bi bi-trash" aria-hidden="true"></i>
-                    </a>
-                  </div>
-                </td>
-              </tr>
-            {% empty %}
-              <tr><td class="inventory-empty" colspan="5">Todavía no hay instancias unitarias registradas.</td></tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <section class="inventory-section" aria-labelledby="instancias-peso-heading">
-      <div class="inventory-section-heading">
-        <div>
-          <h2 id="instancias-peso-heading">Instancias de Productos vendidos por peso</h2>
-          <p>Unidades abiertas o en vitrina que están siendo vendidas</p>
-        </div>
-        <a class="inventory-add-button" href="{% url 'instancia_peso_crear' %}">
-          <i class="bi bi-plus-lg" aria-hidden="true"></i> Agregar instancia
-        </a>
-      </div>
-      <div class="inventory-table-wrap">
-        <table class="inventory-table">
-          <thead>
-            <tr>
-              <th scope="col">Producto</th>
-              <th scope="col">Código de barras</th>
-              <th scope="col">Lote</th>
-              <th scope="col">Vencimiento</th>
-              <th scope="col">Cantidad (kg)</th>
-              <th scope="col">Precio/kg</th>
-              <th scope="col">Merma (kg)</th>
-              <th scope="col">Acciones</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for instancia in instancias_producto_peso %}
-              <tr>
-                <td>{{ instancia.producto.nombre }}</td>
-                <td>{{ instancia.producto.codigo_barras }}</td>
-                <td>{{ instancia.lote.numero_lote }}</td>
-                <td>{{ instancia.lote.fecha_vencimiento|date:"d/m/Y" }}</td>
-                <td>{{ instancia.cantidad_kg }}</td>
-                <td>${{ instancia.precio_kg }}</td>
-                <td>{{ instancia.merma_acumulada_kg }}</td>
-                <td>
-                  <div class="inventory-row-actions">
-                    <a class="inventory-icon-button" href="{% url 'instancia_peso_editar' pk=instancia.pk %}" aria-label="Modificar instancia por peso de {{ instancia.producto.nombre }}" title="Modificar">
-                      <i class="bi bi-pencil" aria-hidden="true"></i>
-                    </a>
-                    <a class="inventory-icon-button inventory-delete-link" href="{% url 'instancia_peso_eliminar' pk=instancia.pk %}" aria-label="Eliminar instancia por peso de {{ instancia.producto.nombre }}" title="Eliminar">
-                      <i class="bi bi-trash" aria-hidden="true"></i>
-                    </a>
-                  </div>
-                </td>
-              </tr>
-            {% empty %}
-              <tr><td class="inventory-empty" colspan="8">Todavía no hay instancias por peso registradas.</td></tr>
+              <tr><td class="inventory-empty" colspan="12">Todavía no hay productos registrados.</td></tr>
             {% endfor %}
           </tbody>
         </table>
