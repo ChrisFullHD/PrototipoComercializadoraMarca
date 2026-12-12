@@ -1,0 +1,128 @@
+<button
+  type="button"
+  class="inventory-help-button"
+  data-bs-toggle="modal"
+  data-bs-target="#inventarioAyudaModal"
+  aria-label="Abrir ayuda de {{ help_titulo|default:'esta sección' }}"
+  title="Ayuda"
+>
+  <span aria-hidden="true">?</span>
+</button>
+
+<div
+  class="modal fade"
+  id="inventarioAyudaModal"
+  tabindex="-1"
+  aria-labelledby="inventarioAyudaTitulo"
+  aria-hidden="true"
+>
+  <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+    <div class="modal-content inventory-help-modal">
+      <div class="modal-header inventory-help-modal-header">
+        <div>
+          <span class="inventory-help-kicker">Ayuda de inventario</span>
+          <h2 class="modal-title fs-5" id="inventarioAyudaTitulo">
+            {% if help_section == "productos" %}
+              Productos
+            {% elif help_section == "categorias" %}
+              Categorías
+            {% elif help_section == "lotes" %}
+              Lotes
+            {% else %}
+              Inventario
+            {% endif %}
+          </h2>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+
+      <div class="modal-body">
+        {% if help_section == "productos" %}
+          <p class="inventory-help-intro">
+            Un producto representa el artículo que se vende. La cantidad disponible se obtiene de sus lotes y no se ingresa directamente.
+          </p>
+          <dl class="inventory-help-list">
+            <dt>Código de barras / PLU</dt>
+            <dd>Código GTIN válido usado para buscar o identificar el producto. Puede quedar vacío si no tiene código.</dd>
+
+            <dt>Modalidad de venta</dt>
+            <dd><strong>Por unidad:</strong> vende piezas completas. <strong>Por peso:</strong> vende una cantidad de kilogramos.</dd>
+
+            <dt>Tipo de conservación</dt>
+            <dd><strong>Estándar:</strong> usa rotación FIFO. <strong>Perecedero:</strong> permite trabajar con rotación FEFO según vencimiento.</dd>
+
+            <dt>Precio de compra neto</dt>
+            <dd>Valor real pagado sin IVA recuperable. Si la compra fue con boleta o en feria, ingresa el monto total pagado.</dd>
+
+            <dt>Precio de venta al público</dt>
+            <dd>Precio entero mostrado en vitrina y utilizado en caja. Puede incluir IVA o estar exento según el tipo de impuesto.</dd>
+
+            <dt>Precio de venta neto</dt>
+            <dd>Se calcula automáticamente. Es la base tributaria usada para cálculos de margen y facturación futura.</dd>
+
+            <dt>Tipo de impuesto</dt>
+            <dd><strong>IVA 19%:</strong> para productos afectos. <strong>IVA 0%:</strong> para productos exentos.</dd>
+
+            <dt>Stock total</dt>
+            <dd>Se calcula sumando las cantidades disponibles de los lotes aprobados. Para unidad se muestra como entero.</dd>
+
+            <dt>Estado</dt>
+            <dd>Los productos activos pueden venderse. Los inactivos permanecen registrados, pero no deben usarse en ventas. Un producto nunca se elimina.</dd>
+          </dl>
+
+        {% elif help_section == "categorias" %}
+          <p class="inventory-help-intro">
+            Las categorías organizan los productos para facilitar su identificación y consulta.
+          </p>
+          <dl class="inventory-help-list">
+            <dt>Nombre de categoría</dt>
+            <dd>Debe ser claro y único. Ejemplos: Abarrotes, Lácteos, Bebidas, Aseo o Verduras.</dd>
+
+            <dt>Uso</dt>
+            <dd>Una categoría puede agrupar varios productos. No puede eliminarse si todavía tiene productos asociados.</dd>
+          </dl>
+
+        {% elif help_section == "lotes" %}
+          <p class="inventory-help-intro">
+            Un lote representa una partida real ingresada al inventario. Cada lote mantiene su propia cantidad y trazabilidad.
+          </p>
+          <dl class="inventory-help-list">
+            <dt>Producto</dt>
+            <dd>Producto al que pertenece esta partida. El tipo de venta del producto determina si las cantidades son unidades o kilogramos.</dd>
+
+            <dt>Número o código de lote</dt>
+            <dd>Identificador impreso por el fabricante o asignado internamente para distinguir esta partida.</dd>
+
+            <dt>Proveedor</dt>
+            <dd>Proveedor registrado que entregó o suministró el lote. Puede quedar vacío solo si el origen todavía no está identificado.</dd>
+
+            <dt>Cantidad inicial</dt>
+            <dd>Cantidad recibida al ingresar el lote. No puede ser menor que la cantidad disponible después de controlar merma.</dd>
+
+            <dt>Cantidad disponible</dt>
+            <dd>Cantidad que todavía puede venderse. Disminuye con ventas y se gestiona junto con devoluciones y bajas.</dd>
+
+            <dt>Merma acumulada</dt>
+            <dd>Cantidad perdida por daños, vencimiento, rotura u otra merma registrada.</dd>
+
+            <dt>Fecha de vencimiento</dt>
+            <dd>Fecha límite del lote. Puede quedar vacía para productos estándar sin vencimiento definido.</dd>
+
+            <dt>Estado</dt>
+            <dd>Indica si está aprobado, en cuarentena, agotado o dado de baja. Este campo se reserva para devoluciones y bajas y no se modifica aquí.</dd>
+
+            <dt>Stock total del producto</dt>
+            <dd>Es la suma de los lotes aprobados de ese producto, no una cantidad que deba ingresarse nuevamente.</dd>
+
+            <dt>Eliminación</dt>
+            <dd>Los lotes no se eliminan. Deben mantenerse para preservar trazabilidad e historial de inventario.</dd>
+          </dl>
+        {% endif %}
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="inventory-cancel-button" data-bs-dismiss="modal">Cerrar</button>
+      </div>
+    </div>
+  </div>
+</div>
