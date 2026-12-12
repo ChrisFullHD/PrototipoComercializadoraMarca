@@ -8,39 +8,9 @@ urlpatterns = [
     path("producto/nuevo/", views.crear_producto, name="producto_crear"),
     path("producto/<int:pk>/editar/", views.editar_producto, name="producto_editar"),
     path(
-        "producto/<int:pk>/eliminar/",
-        views.eliminar_producto,
-        name="producto_eliminar",
-    ),
-    path(
-        "instancia-unitaria/nueva/",
-        views.crear_instancia_unitaria,
-        name="instancia_unitaria_crear",
-    ),
-    path(
-        "instancia-unitaria/<int:pk>/editar/",
-        views.editar_instancia_unitaria,
-        name="instancia_unitaria_editar",
-    ),
-    path(
-        "instancia-unitaria/<int:pk>/eliminar/",
-        views.eliminar_instancia_unitaria,
-        name="instancia_unitaria_eliminar",
-    ),
-    path(
-        "instancia-peso/nueva/",
-        views.crear_instancia_peso,
-        name="instancia_peso_crear",
-    ),
-    path(
-        "instancia-peso/<int:pk>/editar/",
-        views.editar_instancia_peso,
-        name="instancia_peso_editar",
-    ),
-    path(
-        "instancia-peso/<int:pk>/eliminar/",
-        views.eliminar_instancia_peso,
-        name="instancia_peso_eliminar",
+        "producto/<int:pk>/estado/",
+        views.cambiar_estado_producto,
+        name="producto_cambiar_estado",
     ),
     path("categorias/", views.lista_categorias, name="lista_categorias"),
     path("categorias/nueva/", views.crear_categoria, name="categoria_crear"),
@@ -57,5 +27,4 @@ urlpatterns = [
     path("lotes/", views.lista_lotes, name="lista_lotes"),
     path("lotes/nuevo/", views.crear_lote, name="lote_crear"),
     path("lotes/<int:pk>/editar/", views.editar_lote, name="lote_editar"),
-    path("lotes/<int:pk>/eliminar/", views.eliminar_lote, name="lote_eliminar"),
 ]
