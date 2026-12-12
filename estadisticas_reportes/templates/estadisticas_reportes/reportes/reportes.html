@@ -1,0 +1,188 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Reportes | Comercializadora Marca{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/reportes.css' %}">
+{% endblock %}
+
+{% block content %}
+<section class="reports-page" aria-labelledby="reports-title">
+  <header class="reports-heading">
+    <div>
+      <p class="reports-eyebrow">Estadísticas / Reportes</p>
+      <h1 id="reports-title">Exportar reportes</h1>
+      <p>Descarga las estadísticas del sistema en CSV o Excel.</p>
+    </div>
+    <a class="btn reports-secondary-button" href="{% url 'panel_estadisticas' %}">
+      <i class="bi bi-arrow-left" aria-hidden="true"></i>
+      Volver al panel
+    </a>
+  </header>
+
+  <section class="report-filter-panel" aria-labelledby="report-filter-title">
+    <div class="report-filter-heading">
+      <div>
+        <h2 id="report-filter-title">Período para reportes de ventas</h2>
+        <p>Completa solo uno de los filtros. Si quedan vacíos, se usará el período predeterminado de cada reporte.</p>
+      </div>
+      <span class="report-period-badge">
+        <i class="bi bi-calendar3" aria-hidden="true"></i>
+        Ventas: {{ periodo_activo }}
+      </span>
+    </div>
+
+    <form method="get" action="{% url 'reportes_estadisticas' %}" class="report-filter-form">
+      <div>
+        <label for="report-date">Día</label>
+        <input id="report-date" class="form-control" type="date" name="fecha" value="{{ fecha }}">
+      </div>
+      <div>
+        <label for="report-month">Mes</label>
+        <input id="report-month" class="form-control" type="month" name="mes" value="{{ mes }}">
+      </div>
+      <div>
+        <label for="report-year">Año</label>
+        <input id="report-year" class="form-control" type="number" name="anio"
+          min="2000" max="2100" placeholder="Ej. 2026" value="{{ anio }}">
+      </div>
+      <div class="report-filter-actions">
+        <button class="btn report-apply-button" type="submit">
+          <i class="bi bi-funnel" aria-hidden="true"></i>
+          Aplicar período
+        </button>
+        <a class="report-clear-link" href="{% url 'reportes_estadisticas' %}">Limpiar</a>
+      </div>
+    </form>
+
+    <p class="report-filter-note">
+      Los filtros se aplican a ventas, detalle de ventas, total de ventas y productos más vendidos.
+      Sin período, los reportes de ventas usan hoy y el ranking de productos usa todo el historial.
+      El resumen del panel siempre corresponde a hoy; el stock muestra las existencias actuales.
+    </p>
+  </section>
+
+  <section class="report-current-summary" aria-label="Resumen del período">
+    <article>
+      <span>Ventas del período</span>
+      <strong>${{ total_ventas|default:"0" }}</strong>
+    </article>
+    <article>
+      <span>Transacciones</span>
+      <strong>{{ cantidad_ventas|default:"0" }}</strong>
+    </article>
+    <article>
+      <span>Margen estimado</span>
+      {% if margen_disponible %}
+      <strong>{{ margen_ganancia|floatformat:2 }}%</strong>
+      <small>Ganancia: ${{ ganancia_estimada|floatformat:0 }}</small>
+      {% else %}
+      <strong>No disponible</strong>
+      {% endif %}
+    </article>
+  </section>
+
+  <p class="report-margin-note">
+    El margen es una estimación basada en el costo de compra registrado; no descuenta gastos operativos ni impuestos.
+  </p>
+
+  {% if detalles_sin_costo %}
+  <p class="report-warning" role="status">
+    {{ detalles_sin_costo }} ítem(s) vendido(s) por peso no tienen un peso de referencia válido en el producto.
+    Como resultado, el costo de esos ítems y el margen completo no se pueden calcular.
+  </p>
+  {% endif %}
+
+  <section class="report-cards" aria-label="Reportes disponibles">
+    <article class="report-card">
+      <span class="report-card-icon"><i class="bi bi-speedometer2" aria-hidden="true"></i></span>
+      <h2>Resumen del panel</h2>
+      <p>Recaudado de hoy, transacciones, ganancia estimada y margen del panel principal.</p>
+      <form method="get" action="{% url 'exportar_reporte' %}">
+        <input type="hidden" name="reporte" value="panel">
+        <button class="btn report-export-button" type="submit" name="formato" value="csv">Descargar CSV</button>
+        <button class="btn report-export-button report-export-xlsx" type="submit" name="formato" value="xlsx">Descargar Excel</button>
+      </form>
+    </article>
+
+    <article class="report-card">
+      <span class="report-card-icon"><i class="bi bi-receipt" aria-hidden="true"></i></span>
+      <h2>Ventas</h2>
+      <p>Una fila por venta, con fecha, usuario, medio de pago e importe.</p>
+      <form method="get" action="{% url 'exportar_reporte' %}">
+        <input type="hidden" name="reporte" value="ventas">
+        <input type="hidden" name="fecha" value="{{ fecha }}">
+        <input type="hidden" name="mes" value="{{ mes }}">
+        <input type="hidden" name="anio" value="{{ anio }}">
+        <button class="btn report-export-button" type="submit" name="formato" value="csv">Descargar CSV</button>
+        <button class="btn report-export-button report-export-xlsx" type="submit" name="formato" value="xlsx">Descargar Excel</button>
+      </form>
+    </article>
+
+    <article class="report-card">
+      <span class="report-card-icon"><i class="bi bi-list-check" aria-hidden="true"></i></span>
+      <h2>Detalle de ventas</h2>
+      <p>Una fila por producto vendido, con cantidades por unidad o por peso y su subtotal.</p>
+      <form method="get" action="{% url 'exportar_reporte' %}">
+        <input type="hidden" name="reporte" value="detalle_ventas">
+        <input type="hidden" name="fecha" value="{{ fecha }}">
+        <input type="hidden" name="mes" value="{{ mes }}">
+        <input type="hidden" name="anio" value="{{ anio }}">
+        <button class="btn report-export-button" type="submit" name="formato" value="csv">Descargar CSV</button>
+        <button class="btn report-export-button report-export-xlsx" type="submit" name="formato" value="xlsx">Descargar Excel</button>
+      </form>
+    </article>
+
+    <article class="report-card">
+      <span class="report-card-icon"><i class="bi bi-cash-stack" aria-hidden="true"></i></span>
+      <h2>Total de ventas</h2>
+      <p>Un resumen del período con total, cantidad de ventas, margen y ganancia estimada.</p>
+      <form method="get" action="{% url 'exportar_reporte' %}">
+        <input type="hidden" name="reporte" value="total_ventas">
+        <input type="hidden" name="fecha" value="{{ fecha }}">
+        <input type="hidden" name="mes" value="{{ mes }}">
+        <input type="hidden" name="anio" value="{{ anio }}">
+        <button class="btn report-export-button" type="submit" name="formato" value="csv">Descargar CSV</button>
+        <button class="btn report-export-button report-export-xlsx" type="submit" name="formato" value="xlsx">Descargar Excel</button>
+      </form>
+    </article>
+
+    <article class="report-card">
+      <span class="report-card-icon"><i class="bi bi-trophy" aria-hidden="true"></i></span>
+      <h2>Productos más vendidos</h2>
+      <p>Ranking por unidades y kilos vendidos, junto con el subtotal generado por producto.</p>
+      <form method="get" action="{% url 'exportar_reporte' %}">
+        <input type="hidden" name="reporte" value="productos_mas_vendidos">
+        <input type="hidden" name="fecha" value="{{ fecha }}">
+        <input type="hidden" name="mes" value="{{ mes }}">
+        <input type="hidden" name="anio" value="{{ anio }}">
+        <button class="btn report-export-button" type="submit" name="formato" value="csv">Descargar CSV</button>
+        <button class="btn report-export-button report-export-xlsx" type="submit" name="formato" value="xlsx">Descargar Excel</button>
+      </form>
+    </article>
+
+    <article class="report-card">
+      <span class="report-card-icon"><i class="bi bi-boxes" aria-hidden="true"></i></span>
+      <h2>Stock de productos</h2>
+      <p>Existencias actuales por producto, categoría, unidades, kilos y estado del stock.</p>
+      <form method="get" action="{% url 'exportar_reporte' %}">
+        <input type="hidden" name="reporte" value="stock">
+        <button class="btn report-export-button" type="submit" name="formato" value="csv">Descargar CSV</button>
+        <button class="btn report-export-button report-export-xlsx" type="submit" name="formato" value="xlsx">Descargar Excel</button>
+      </form>
+    </article>
+
+    <article class="report-card">
+      <span class="report-card-icon"><i class="bi bi-box-seam" aria-hidden="true"></i></span>
+      <h2>Resumen de stock</h2>
+      <p>Totales del inventario: productos registrados, unidades, kilos y productos con stock bajo.</p>
+      <form method="get" action="{% url 'exportar_reporte' %}">
+        <input type="hidden" name="reporte" value="resumen_stock">
+        <button class="btn report-export-button" type="submit" name="formato" value="csv">Descargar CSV</button>
+        <button class="btn report-export-button report-export-xlsx" type="submit" name="formato" value="xlsx">Descargar Excel</button>
+      </form>
+    </article>
+  </section>
+</section>
+{% endblock %}
