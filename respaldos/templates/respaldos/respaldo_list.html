@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Respaldos de base de datos | Comercializadora Marca{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'respaldos/css/respaldos.css' %}">
+{% endblock %}
+
+{% block content %}
+<section class="backup-page" aria-labelledby="backup-title">
+  <header class="backup-heading">
+    <div>
+      <p class="backup-eyebrow">Administración del sistema</p>
+      <h1 id="backup-title">Respaldos de base de datos</h1>
+      <p>Crea, descarga y restaura copias completas de la base de datos.</p>
+    </div>
+    <span class="backup-format-badge">
+      <i class="bi bi-database" aria-hidden="true"></i>
+      SQLite · .sqlite3
+    </span>
+  </header>
+
+  <section class="backup-info" aria-label="Información sobre los respaldos">
+    <span class="backup-info-icon" aria-hidden="true">
+      <i class="bi bi-info-circle"></i>
+    </span>
+    <p>
+      Para conservar relaciones y estructura, los respaldos completos se guardan en formato SQLite.
+      CSV y XLSX son útiles para exportar tablas, pero no representan una copia íntegra de la base.
+      Los archivos multimedia subidos al sistema no se incluyen.
+    </p>
+  </section>
+
+  <div class="backup-actions-grid">
+    <article class="backup-action-card">
+      <span class="backup-action-icon" aria-hidden="true">
+        <i class="bi bi-cloud-arrow-down"></i>
+      </span>
+      <h2>Crear un respaldo</h2>
+      <p>Genera una copia consistente de la base de datos actual y guárdala en el historial.</p>
+      <form method="post" action="{% url 'crear_respaldo' %}">
+        {% csrf_token %}
+        <button class="btn backup-primary-button" type="submit">
+          <i class="bi bi-download" aria-hidden="true"></i>
+          Crear respaldo ahora
+        </button>
+      </form>
+    </article>
+
+    <article class="backup-action-card backup-restore-card">
+      <span class="backup-action-icon backup-restore-icon" aria-hidden="true">
+        <i class="bi bi-arrow-counterclockwise"></i>
+      </span>
+      <h2>Restaurar un respaldo</h2>
+      <p>Sube una copia SQLite compatible. Antes de reemplazar la base, se guardará una copia de seguridad automática.</p>
+
+      <form method="post" action="{% url 'restaurar_respaldo' %}" enctype="multipart/form-data" class="restore-form">
+        {% csrf_token %}
+        <div class="restore-file-field">
+          <label for="{{ restore_form.respaldo.id_for_label }}">Archivo SQLite (.sqlite3 o .db)</label>
+          {{ restore_form.respaldo }}
+          {% for error in restore_form.respaldo.errors %}
+            <span class="restore-error">{{ error }}</span>
+          {% endfor %}
+          {% for error in restore_form.confirmar.errors %}
+            <span class="restore-error">{{ error }}</span>
+          {% endfor %}
+        </div>
+        <label class="restore-confirmation" for="{{ restore_form.confirmar.id_for_label }}">
+          {{ restore_form.confirmar }}
+          <span>{{ restore_form.confirmar.label }}</span>
+        </label>
+        <button class="btn backup-danger-button" type="submit">
+          <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
+          Validar y restaurar
+        </button>
+      </form>
+    </article>
+  </div>
+
+  <section class="backup-history-panel" aria-labelledby="backup-history-title">
+    <div class="backup-history-heading">
+      <div>
+        <p class="backup-section-label">Archivos guardados</p>
+        <h2 id="backup-history-title">Historial de respaldos</h2>
+      </div>
+      <span class="backup-count">{{ respaldos|length }} archivo(s)</span>
+    </div>
+
+    <div class="table-responsive">
+      <table class="table backup-table mb-0">
+        <thead>
+          <tr>
+            <th scope="col">Archivo</th>
+            <th scope="col">Fecha de creación</th>
+            <th scope="col">Tamaño</th>
+            <th scope="col" class="text-end">Acción</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for respaldo in respaldos %}
+          <tr>
+            <td>
+              <span class="backup-file-name">
+                <i class="bi bi-database" aria-hidden="true"></i>
+                {{ respaldo.filename }}
+              </span>
+            </td>
+            <td>{{ respaldo.modified|date:"d/m/Y H:i" }}</td>
+            <td>{{ respaldo.size|filesizeformat }}</td>
+            <td class="text-end">
+              <a class="btn backup-download-button" href="{% url 'descargar_respaldo' respaldo.filename %}">
+                <i class="bi bi-download" aria-hidden="true"></i>
+                Descargar
+              </a>
+            </td>
+          </tr>
+          {% empty %}
+          <tr>
+            <td colspan="4">
+              <div class="backup-empty-state">
+                <i class="bi bi-inbox" aria-hidden="true"></i>
+                <strong>Aún no hay respaldos guardados</strong>
+                <span>Cuando crees un respaldo, aparecerá aquí para descargarlo.</span>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</section>
+{% endblock %}
