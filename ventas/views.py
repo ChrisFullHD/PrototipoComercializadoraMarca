@@ -1,12 +1,12 @@
-from datetime import date
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_DOWN, ROUND_HALF_UP
+from django.core.exceptions import ValidationError
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.db import transaction
-from django.db.models import Q, Sum, F
+from django.db.models import F, Q, Sum
 from django.utils import timezone
-from inventario.models import Producto_Unitario, Instancia_Producto_Peso
+from inventario.models import Lote, Movimientos_Inventario, Producto
 from usuarios.models import Perfil
 from .models import Venta, Detalle_Venta, VentaFiada
 from .forms import AnularVentaFiadaForm, RegistroVentaFiadaForm, VentaFiadaForm
@@ -16,21 +16,249 @@ class _StockInsuficiente(Exception):
     pass
 
 
+class _DatosVentaInvalidos(Exception):
+    pass
+
+
 def _calcular_saldo_fiado(venta_fiada):
     saldo = int(venta_fiada.monto_fiado) - int(venta_fiada.abono_inicial)
     return saldo if saldo > 0 else 0
 
 
-def _restaurar_stock_venta(venta):
+def _restaurar_stock_venta(venta, perfil):
     for detalle in venta.detalles.all():
-        if detalle.tipo_item == 'UNI':
-            Producto_Unitario.objects.filter(pk=detalle.producto_id).update(
-                unidades_stock=F('unidades_stock') + detalle.cantidad_unidades
+        lote = Lote.objects.select_for_update().get(pk=detalle.lote_id)
+        cantidad = (
+            Decimal(detalle.cantidad_unidades)
+            if detalle.tipo_item == 'UNI'
+            else detalle.cantidad_kg
+        )
+        nuevo_estado = (
+            Lote.EstadoLote.APROBADO
+            if lote.estado == Lote.EstadoLote.AGOTADO
+            else lote.estado
+        )
+        Lote.objects.filter(pk=lote.pk).update(
+            cantidad_disponible=F('cantidad_disponible') + cantidad,
+            estado=nuevo_estado,
+        )
+        Movimientos_Inventario.objects.create(
+            perfil=perfil,
+            producto_id=detalle.producto_id,
+            lote=lote,
+            operacion='MOD',
+            cantidad=cantidad,
+        )
+
+
+def _productos_disponibles():
+    hoy = timezone.localdate()
+    lotes_vendibles = (
+        Q(lotes__estado=Lote.EstadoLote.APROBADO)
+        & Q(lotes__cantidad_disponible__gt=0)
+        & (
+            Q(lotes__fecha_vencimiento__isnull=True)
+            | Q(lotes__fecha_vencimiento__gte=hoy)
+        )
+    )
+    return (
+        Producto.objects.filter(estado=Producto.EstadoProducto.ACTIVO)
+        .annotate(
+            stock_disponible=Sum(
+                'lotes__cantidad_disponible',
+                filter=lotes_vendibles,
             )
-        elif detalle.tipo_item == 'PES' and detalle.instancia_peso_id is not None:
-            Instancia_Producto_Peso.objects.filter(pk=detalle.instancia_peso_id).update(
-                cantidad_kg=F('cantidad_kg') + detalle.cantidad_kg
+        )
+        .filter(stock_disponible__gt=0)
+        .order_by('nombre')
+    )
+
+
+def _contexto_formulario_venta(request, fiado_form=None):
+    productos = list(_productos_disponibles())
+    cantidades_unidad = dict(zip(
+        request.POST.getlist('producto_unidad_id'),
+        request.POST.getlist('cantidad_unidad'),
+    )) if request.method == 'POST' else {}
+    cantidades_peso = dict(zip(
+        request.POST.getlist('producto_peso_id'),
+        request.POST.getlist('cantidad_kg'),
+    )) if request.method == 'POST' else {}
+
+    productos_unidad = [
+        producto for producto in productos
+        if producto.tipo_venta == Producto.TipoVenta.UNIDAD
+    ]
+    productos_peso = [
+        producto for producto in productos
+        if producto.tipo_venta == Producto.TipoVenta.PESO
+    ]
+    for producto in productos_unidad:
+        producto.cantidad_seleccionada = cantidades_unidad.get(
+            str(producto.pk),
+            '0',
+        )
+    for producto in productos_peso:
+        producto.cantidad_seleccionada = cantidades_peso.get(
+            str(producto.pk),
+            '0',
+        )
+
+    contexto = {
+        'productos_unidad': productos_unidad,
+        'productos_peso': productos_peso,
+        'medios_pago': Venta.MEDIO_PAGO,
+        'fecha_minima_vencimiento': timezone.localdate(),
+    }
+    if fiado_form is not None:
+        contexto.update({
+            'fiado_form': fiado_form,
+            'cliente_nombre': request.POST.get('cliente_nombre', ''),
+            'cliente_telefono': request.POST.get('cliente_telefono', ''),
+            'abono_inicial': request.POST.get('abono_inicial', '0'),
+            'fecha_vencimiento': request.POST.get('fecha_vencimiento', ''),
+            'detalle_fiado': request.POST.get('detalle_fiado', ''),
+            'medio_pago_seleccionado': request.POST.get('medio_pago', 'EFE'),
+        })
+    return contexto
+
+
+def _leer_cantidades_producto(post_data, campo_ids, campo_cantidades, tipo_item):
+    ids = post_data.getlist(campo_ids)
+    cantidades = post_data.getlist(campo_cantidades)
+    if len(ids) != len(cantidades):
+        raise _DatosVentaInvalidos(
+            'No se pudieron leer correctamente los productos seleccionados.'
+        )
+
+    seleccionados = {}
+    for producto_id, cantidad_texto in zip(ids, cantidades):
+        if not producto_id and not cantidad_texto:
+            continue
+        if not producto_id:
+            raise _DatosVentaInvalidos('Falta identificar un producto seleccionado.')
+        try:
+            producto_pk = int(producto_id)
+        except (TypeError, ValueError):
+            raise _DatosVentaInvalidos('Uno de los productos seleccionados no es válido.')
+
+        if not cantidad_texto:
+            continue
+        try:
+            cantidad = (
+                Decimal(int(cantidad_texto))
+                if tipo_item == 'UNI'
+                else Decimal(cantidad_texto.replace(',', '.'))
             )
+        except (InvalidOperation, TypeError, ValueError):
+            mensaje = (
+                'La cantidad en unidades debe ser un número entero válido.'
+                if tipo_item == 'UNI'
+                else 'El peso ingresado no es válido.'
+            )
+            raise _DatosVentaInvalidos(mensaje)
+
+        if not cantidad.is_finite() or cantidad < 0:
+            raise _DatosVentaInvalidos('La cantidad debe ser un número válido no negativo.')
+        if tipo_item == 'PES' and cantidad != cantidad.quantize(Decimal('0.0001')):
+            raise _DatosVentaInvalidos(
+                'El peso no puede tener más de cuatro decimales.'
+            )
+        if cantidad == 0:
+            continue
+        seleccionados[producto_pk] = (
+            seleccionados.get(producto_pk, Decimal('0')) + cantidad
+        )
+    return seleccionados
+
+
+def _obtener_lotes_para_venta(producto):
+    lotes = Lote.objects.select_for_update().filter(
+        producto=producto,
+        estado=Lote.EstadoLote.APROBADO,
+        cantidad_disponible__gt=0,
+    ).filter(
+        Q(fecha_vencimiento__isnull=True)
+        | Q(fecha_vencimiento__gte=timezone.localdate())
+    )
+    if producto.tipo_conservacion == Producto.TipoConservacion.PERECEDERO:
+        return lotes.order_by(
+            F('fecha_vencimiento').asc(nulls_last=True),
+            'fecha_ingreso',
+            'pk',
+        )
+    return lotes.order_by('fecha_ingreso', 'pk')
+
+
+def _registrar_detalles_y_descontar_stock(venta, producto, tipo_item, cantidad, precio, perfil):
+    subtotal_total = int(
+        (Decimal(precio) * cantidad).quantize(
+            Decimal('1'),
+            rounding=ROUND_HALF_UP,
+        )
+    )
+    lotes_y_cantidades = []
+    restante = cantidad
+
+    for lote in _obtener_lotes_para_venta(producto):
+        if restante <= 0:
+            break
+        disponible = Decimal(lote.cantidad_disponible)
+        cantidad_lote = min(restante, disponible)
+        actualizacion = {
+            'cantidad_disponible': F('cantidad_disponible') - cantidad_lote,
+        }
+        if cantidad_lote == disponible:
+            actualizacion['estado'] = Lote.EstadoLote.AGOTADO
+        stock_actualizado = Lote.objects.filter(
+            pk=lote.pk,
+            estado=Lote.EstadoLote.APROBADO,
+            cantidad_disponible__gte=cantidad_lote,
+        ).update(**actualizacion)
+        if stock_actualizado != 1:
+            raise _StockInsuficiente
+        lotes_y_cantidades.append((lote, cantidad_lote))
+        restante -= cantidad_lote
+
+    if restante > 0:
+        raise _StockInsuficiente
+
+    subtotal_restante = subtotal_total
+    for indice, (lote, cantidad_lote) in enumerate(lotes_y_cantidades):
+        if indice == len(lotes_y_cantidades) - 1:
+            subtotal = subtotal_restante
+        else:
+            subtotal = int(
+                (
+                    Decimal(subtotal_total)
+                    * cantidad_lote
+                    / cantidad
+                ).quantize(Decimal('1'), rounding=ROUND_DOWN)
+            )
+            subtotal_restante -= subtotal
+
+        Detalle_Venta.objects.create(
+            venta=venta,
+            producto=producto,
+            lote=lote,
+            tipo_item=tipo_item,
+            cantidad_unidades=(
+                int(cantidad_lote) if tipo_item == 'UNI' else 0
+            ),
+            cantidad_kg=(
+                cantidad_lote if tipo_item == 'PES' else Decimal('0.0000')
+            ),
+            precio_unitario=precio,
+            subtotal=subtotal,
+        )
+        Movimientos_Inventario.objects.create(
+            perfil=perfil,
+            producto=producto,
+            lote=lote,
+            operacion='VEN',
+            cantidad=cantidad_lote,
+        )
+    return subtotal_total
 
 
 @login_required
@@ -70,7 +298,10 @@ def lista_ventas(request):
 @login_required
 def detalle_venta(request, pk):
     venta = get_object_or_404(
-        Venta.objects.select_related('usuario').prefetch_related('detalles__producto', 'detalles__instancia_peso'),
+        Venta.objects.select_related('usuario').prefetch_related(
+            'detalles__producto',
+            'detalles__lote',
+        ),
         pk=pk,
     )
     return render(request, 'ventas/venta_detail.html', {'venta': venta})
@@ -78,228 +309,155 @@ def detalle_venta(request, pk):
 
 @login_required
 def registrar_venta(request):
-    fecha_minima_vencimiento = timezone.localdate()
-    productos_unidad = Producto_Unitario.objects.filter(unidades_stock__gt=0).order_by('nombre')
-    instancias_peso = (
-        Instancia_Producto_Peso.objects.select_related('producto', 'lote')
-        .filter(cantidad_kg__gt=0)
-        .order_by('producto__nombre', 'lote__fecha_vencimiento')
-    )
+    if request.method != 'POST':
+        return render(
+            request,
+            'ventas/venta_form.html',
+            _contexto_formulario_venta(request),
+        )
 
-    if request.method == 'POST':
-        medio_pago = request.POST.get('medio_pago', 'EFE')
-        medios_pago_validos = {codigo for codigo, _ in Venta.MEDIO_PAGO}
-        if medio_pago not in medios_pago_validos:
-            messages.error(request, 'Selecciona un medio de pago válido.')
-            return redirect('registrar_venta')
+    medio_pago = request.POST.get('medio_pago', 'EFE')
+    medios_pago_validos = {codigo for codigo, _ in Venta.MEDIO_PAGO}
+    if medio_pago not in medios_pago_validos:
+        messages.error(request, 'Selecciona un medio de pago válido.')
+        return redirect('registrar_venta')
 
-        es_fiado = (medio_pago == 'FIA')
+    es_fiado = medio_pago == 'FIA'
+    fiado_form = RegistroVentaFiadaForm(request.POST) if es_fiado else None
+    if fiado_form is not None and not fiado_form.is_valid():
+        return render(
+            request,
+            'ventas/venta_form.html',
+            _contexto_formulario_venta(request, fiado_form),
+        )
 
-        fiado_form = None
-        cliente_nombre = ''
-        cliente_telefono = ''
-        detalle_fiado = ''
-        fecha_vencimiento = None
-        abono_inicial = Decimal('0')
+    try:
+        cantidades_unidad = _leer_cantidades_producto(
+            request.POST,
+            'producto_unidad_id',
+            'cantidad_unidad',
+            'UNI',
+        )
+        cantidades_peso = _leer_cantidades_producto(
+            request.POST,
+            'producto_peso_id',
+            'cantidad_kg',
+            'PES',
+        )
+    except _DatosVentaInvalidos as error:
+        messages.error(request, str(error))
+        return redirect('registrar_venta')
 
-        if es_fiado:
-            fiado_form = RegistroVentaFiadaForm(request.POST)
-            if not fiado_form.is_valid():
-                cantidades_unidad = dict(zip(
-                    request.POST.getlist('producto_unidad_id'),
-                    request.POST.getlist('cantidad_unidad'),
-                ))
-                cantidades_peso = dict(zip(
-                    request.POST.getlist('instancia_peso_id'),
-                    request.POST.getlist('cantidad_kg'),
-                ))
-                for producto in productos_unidad:
-                    producto.cantidad_seleccionada = cantidades_unidad.get(
-                        str(producto.pk),
-                        '0',
-                    )
-                for instancia in instancias_peso:
-                    instancia.cantidad_seleccionada = cantidades_peso.get(
-                        str(instancia.pk),
-                        '0',
-                    )
-
-                return render(
-                    request,
-                    'ventas/venta_form.html',
-                    {
-                        'productos_unidad': productos_unidad,
-                        'instancias_peso': instancias_peso,
-                        'medios_pago': Venta.MEDIO_PAGO,
-                        'fecha_minima_vencimiento': fecha_minima_vencimiento,
-                        'fiado_form': fiado_form,
-                        'cliente_nombre': request.POST.get('cliente_nombre', ''),
-                        'cliente_telefono': request.POST.get('cliente_telefono', ''),
-                        'abono_inicial': request.POST.get('abono_inicial', '0'),
-                        'fecha_vencimiento': request.POST.get('fecha_vencimiento', ''),
-                        'detalle_fiado': request.POST.get('detalle_fiado', ''),
-                        'medio_pago_seleccionado': medio_pago,
-                    },
-                )
-
-            cliente_nombre = fiado_form.cleaned_data['cliente_nombre']
-            cliente_telefono = fiado_form.cleaned_data['cliente_telefono']
-            detalle_fiado = fiado_form.cleaned_data['detalle_fiado']
-            fecha_vencimiento = fiado_form.cleaned_data['fecha_vencimiento']
-            abono_inicial = Decimal(fiado_form.cleaned_data['abono_inicial'])
-
-        items_data = []
-        total_venta = 0
-
-        # Procesar productos por unidad enviados desde el formulario
-        producto_ids = request.POST.getlist('producto_unidad_id')
-        cantidades_unidad = request.POST.getlist('cantidad_unidad')
-
-        for prod_id, cant_str in zip(producto_ids, cantidades_unidad):
-            if not prod_id or not cant_str:
-                continue
-            try:
-                cantidad = int(cant_str)
-            except ValueError:
-                messages.error(request, 'La cantidad en unidades debe ser un número entero válido.')
-                return redirect('registrar_venta')
-
-            if cantidad <= 0:
-                continue
-
-            producto = get_object_or_404(Producto_Unitario, pk=prod_id)
-            subtotal = int(producto.precio_venta_unidad * cantidad)
-            total_venta += subtotal
-            items_data.append({
-                'tipo_item': 'UNI',
-                'producto': producto,
-                'instancia_peso': None,
-                'cantidad_unidades': cantidad,
-                'cantidad_kg': Decimal('0.0000'),
-                'precio_unitario': producto.precio_venta_unidad,
-                'subtotal': subtotal,
-            })
-
-        # Procesar productos por peso enviados desde el formulario
-        instancia_ids = request.POST.getlist('instancia_peso_id')
-        cantidades_kg = request.POST.getlist('cantidad_kg')
-
-        for inst_id, kg_str in zip(instancia_ids, cantidades_kg):
-            if not inst_id or not kg_str:
-                continue
-            try:
-                kg = Decimal(kg_str.replace(',', '.'))
-            except (InvalidOperation, ValueError):
-                messages.error(request, 'El peso ingresado no es válido.')
-                return redirect('registrar_venta')
-
-            if not kg.is_finite():
-                messages.error(request, 'El peso ingresado no es válido.')
-                return redirect('registrar_venta')
-
-            if kg <= Decimal('0'):
-                continue
-
-            instancia = get_object_or_404(
-                Instancia_Producto_Peso.objects.select_related('producto'),
-                pk=inst_id,
+    cantidades_por_producto = {}
+    for producto_id, cantidad in cantidades_unidad.items():
+        cantidades_por_producto[producto_id] = ('UNI', cantidad)
+    for producto_id, cantidad in cantidades_peso.items():
+        if producto_id in cantidades_por_producto:
+            messages.error(
+                request,
+                'Un producto no puede venderse por unidad y por peso en la misma selección.',
             )
-            subtotal = int(round(Decimal(instancia.precio_kg) * kg))
-            total_venta += subtotal
-            items_data.append({
-                'tipo_item': 'PES',
-                'producto': instancia.producto,
-                'instancia_peso': instancia,
-                'cantidad_unidades': 0,
-                'cantidad_kg': kg,
-                'precio_unitario': instancia.precio_kg,
-                'subtotal': subtotal,
-            })
-
-        if not items_data:
-            messages.error(request, 'Debes agregar al menos un producto con cantidad válida para registrar la venta.')
             return redirect('registrar_venta')
+        cantidades_por_producto[producto_id] = ('PES', cantidad)
 
-        try:
-            with transaction.atomic():
-                venta = Venta.objects.create(
-                    usuario=request.user,
-                    medio_pago=medio_pago,
-                    total_venta=total_venta,
+    if not cantidades_por_producto:
+        messages.error(
+            request,
+            'Debes agregar al menos un producto con cantidad válida para registrar la venta.',
+        )
+        return redirect('registrar_venta')
+
+    try:
+        with transaction.atomic():
+            productos = {
+                producto.pk: producto
+                for producto in Producto.objects.select_for_update().filter(
+                    pk__in=cantidades_por_producto,
+                    estado=Producto.EstadoProducto.ACTIVO,
+                )
+            }
+            if len(productos) != len(cantidades_por_producto):
+                raise _DatosVentaInvalidos(
+                    'Uno de los productos seleccionados ya no está disponible.'
                 )
 
-                for item in items_data:
-                    if item['tipo_item'] == 'UNI':
-                        stock_actualizado = Producto_Unitario.objects.filter(
-                            pk=item['producto'].pk,
-                            unidades_stock__gte=item['cantidad_unidades'],
-                        ).update(
-                            unidades_stock=F('unidades_stock') - item['cantidad_unidades']
-                        )
-                    else:
-                        stock_actualizado = Instancia_Producto_Peso.objects.filter(
-                            pk=item['instancia_peso'].pk,
-                            cantidad_kg__gte=item['cantidad_kg'],
-                        ).update(
-                            cantidad_kg=F('cantidad_kg') - item['cantidad_kg']
-                        )
-
-                    if stock_actualizado != 1:
-                        raise _StockInsuficiente
-
-                    Detalle_Venta.objects.create(
-                        venta=venta,
-                        producto=item['producto'],
-                        instancia_peso=item['instancia_peso'],
-                        tipo_item=item['tipo_item'],
-                        cantidad_unidades=item['cantidad_unidades'],
-                        cantidad_kg=item['cantidad_kg'],
-                        precio_unitario=item['precio_unitario'],
-                        subtotal=item['subtotal'],
+            for producto_id, (tipo_item, cantidad) in cantidades_por_producto.items():
+                producto = productos[producto_id]
+                tipo_esperado = (
+                    Producto.TipoVenta.UNIDAD
+                    if tipo_item == 'UNI'
+                    else Producto.TipoVenta.PESO
+                )
+                if producto.tipo_venta != tipo_esperado:
+                    raise _DatosVentaInvalidos(
+                        f'El producto "{producto.nombre}" no se vende de esa forma.'
                     )
+                try:
+                    producto.validar_cantidad(cantidad)
+                except ValidationError as error:
+                    raise _DatosVentaInvalidos('; '.join(error.messages))
 
-                if es_fiado:
-                    monto_total = Decimal(str(venta.total_venta))
-                    abono_aplicado = min(abono_inicial, monto_total)
-                    if abono_aplicado < 0:
-                        abono_aplicado = Decimal('0')
+            perfil = Perfil.objects.filter(user=request.user).first()
+            venta = Venta.objects.create(
+                usuario=request.user,
+                medio_pago=medio_pago,
+                total_venta=0,
+            )
+            total_venta = 0
+            for producto_id, (tipo_item, cantidad) in cantidades_por_producto.items():
+                producto = productos[producto_id]
+                precio = producto.precio_venta_con_iva
+                total_venta += _registrar_detalles_y_descontar_stock(
+                    venta,
+                    producto,
+                    tipo_item,
+                    cantidad,
+                    precio,
+                    perfil,
+                )
 
-                    if abono_aplicado >= monto_total and monto_total > 0:
-                        estado_fiado = 'PAG'
-                    elif abono_aplicado > 0:
-                        estado_fiado = 'PAR'
-                    else:
-                        estado_fiado = 'PEN'
+            venta.total_venta = total_venta
+            venta.save(update_fields=['total_venta'])
 
-                    VentaFiada.objects.create(
-                        venta=venta,
-                        fecha_venta=date.today(),
-                        cliente_nombre=cliente_nombre,
-                        cliente_telefono=cliente_telefono,
-                        monto_fiado=monto_total,
-                        abono_inicial=abono_aplicado,
-                        fecha_vencimiento=fecha_vencimiento,
-                        estado=estado_fiado,
-                        detalle=detalle_fiado,
-                        usuario=request.user,
+            if es_fiado:
+                if total_venta < 1:
+                    raise _DatosVentaInvalidos(
+                        'No se puede registrar un fiado con total menor a $1.'
                     )
-        except _StockInsuficiente:
-            messages.error(request, 'Stock insuficiente')
-            return redirect('registrar_venta')
+                monto_total = Decimal(total_venta)
+                abono_inicial = Decimal(fiado_form.cleaned_data['abono_inicial'])
+                abono_aplicado = min(abono_inicial, monto_total)
+                if abono_aplicado >= monto_total:
+                    estado_fiado = 'PAG'
+                elif abono_aplicado > 0:
+                    estado_fiado = 'PAR'
+                else:
+                    estado_fiado = 'PEN'
 
-        messages.success(request, f'Venta #{venta.id} registrada correctamente por ${venta.total_venta}.')
-        return redirect('detalle_venta', pk=venta.id)
+                VentaFiada.objects.create(
+                    venta=venta,
+                    fecha_venta=timezone.localdate(),
+                    cliente_nombre=fiado_form.cleaned_data['cliente_nombre'],
+                    cliente_telefono=fiado_form.cleaned_data['cliente_telefono'],
+                    monto_fiado=monto_total,
+                    abono_inicial=abono_aplicado,
+                    fecha_vencimiento=fiado_form.cleaned_data['fecha_vencimiento'],
+                    estado=estado_fiado,
+                    detalle=fiado_form.cleaned_data['detalle_fiado'],
+                    usuario=request.user,
+                )
+    except _StockInsuficiente:
+        messages.error(request, 'Stock insuficiente para uno o más productos.')
+        return redirect('registrar_venta')
+    except _DatosVentaInvalidos as error:
+        messages.error(request, str(error))
+        return redirect('registrar_venta')
 
-    return render(
+    messages.success(
         request,
-        'ventas/venta_form.html',
-        {
-            'productos_unidad': productos_unidad,
-            'instancias_peso': instancias_peso,
-            'medios_pago': Venta.MEDIO_PAGO,
-            'fecha_minima_vencimiento': fecha_minima_vencimiento,
-        },
+        f'Venta #{venta.id} registrada correctamente por ${venta.total_venta}.',
     )
+    return redirect('detalle_venta', pk=venta.id)
 
 
 @login_required
@@ -417,7 +575,7 @@ def anular_venta(request, pk):
             venta = get_object_or_404(
                 Venta.objects.select_for_update().prefetch_related(
                     'detalles__producto',
-                    'detalles__instancia_peso',
+                    'detalles__lote',
                 ),
                 pk=pk,
             )
@@ -428,7 +586,7 @@ def anular_venta(request, pk):
                     venta_id=venta.pk
                 ).values_list('pk', flat=True).first()
                 if fiada_asociada_id is None:
-                    _restaurar_stock_venta(venta)
+                    _restaurar_stock_venta(venta, perfil)
                     venta.estado_registro = 'ANU'
                     venta.anulada_por = request.user
                     venta.fecha_anulacion = timezone.now()
@@ -453,7 +611,7 @@ def anular_venta(request, pk):
         return redirect('lista_ventas')
 
     venta = get_object_or_404(
-        Venta.objects.prefetch_related('detalles__producto', 'detalles__instancia_peso'),
+        Venta.objects.prefetch_related('detalles__producto', 'detalles__lote'),
         pk=pk,
     )
     if venta.estado_registro == 'ANU':
@@ -500,12 +658,12 @@ def anular_venta_fiada(request, pk):
                         venta = get_object_or_404(
                             Venta.objects.select_for_update().prefetch_related(
                                 'detalles__producto',
-                                'detalles__instancia_peso',
+                                'detalles__lote',
                             ),
                             pk=fiada.venta_id,
                         )
                         if venta.estado_registro != 'ANU':
-                            _restaurar_stock_venta(venta)
+                            _restaurar_stock_venta(venta, perfil)
                             venta.estado_registro = 'ANU'
                             venta.anulada_por = request.user
                             venta.fecha_anulacion = timezone.now()
