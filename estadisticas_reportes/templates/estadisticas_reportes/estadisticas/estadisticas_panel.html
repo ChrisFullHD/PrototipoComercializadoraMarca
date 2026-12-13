@@ -60,12 +60,8 @@
   </section>
 
   <p class="statistics-note">
-    Margen calculado como (recaudado menos costo de compra) dividido por recaudado.
-    Es una estimación basada en el costo de compra actual registrado; no descuenta gastos
-    operativos ni impuestos.
-    {% if detalles_sin_costo %}
-      Hay {{ detalles_sin_costo }} detalle(s) por peso sin un peso de producto válido; no se muestra el margen para evitar un resultado incompleto.
-    {% endif %}
+    Margen estimado usando ventas netas (sin IVA, según el impuesto del producto) y el
+    costo de compra neto registrado actualmente. No descuenta gastos operativos ni otros costos.
   </p>
 
   <section class="chart-panel" aria-labelledby="chart-title">
@@ -74,7 +70,7 @@
         <p class="chart-label">Comportamiento de productos</p>
         <h2 id="chart-title">Productos con mayor rotación</h2>
       </div>
-      <span class="chart-placeholder-label">Unidades vendidas</span>
+      <span class="chart-placeholder-label">Unidades y kilos vendidos</span>
     </div>
 
     <div class="chart-placeholder" id="ventas-chart" aria-label="Gráfico de productos con mayor rotación">
@@ -83,7 +79,8 @@
   </section>
 
   {{ productos_labels|json_script:"productos-labels" }}
-  {{ productos_valores|json_script:"productos-valores" }}
+  {{ productos_unidades|json_script:"productos-unidades" }}
+  {{ productos_kilos|json_script:"productos-kilos" }}
 
   <div class="statistics-actions">
     <a class="btn statistics-secondary-button" href="/estadisticas/rotacion/">

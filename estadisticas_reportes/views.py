@@ -3,44 +3,57 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.utils import timezone
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 
+from inventario.models import Producto
 from ventas.models import Venta, Detalle_Venta
 from usuarios.models import Perfil
-from .queries import productos_con_stock, resumen_stock, ventas_por_periodo
+from .queries import (
+    productos_con_stock,
+    productos_vendidos,
+    resumen_stock,
+    ventas_por_periodo,
+)
 
 
-def _calcular_margen_ventas(ventas, total_recaudado):
+def _calcular_margen_ventas(ventas):
     costo_productos = Decimal('0')
-    detalles_sin_costo = 0
-    detalles = Detalle_Venta.objects.filter(
-        venta__in=ventas
-    ).select_related('producto')
+    ingresos_netos = Decimal('0')
+    detalles = list(
+        Detalle_Venta.objects
+        .filter(venta__in=ventas)
+        .select_related('producto')
+    )
 
     for detalle in detalles:
-        costo_compra = Decimal(detalle.producto.precio_compra_unidad)
-
         if detalle.tipo_item == 'UNI':
-            costo_productos += costo_compra * detalle.cantidad_unidades
+            cantidad = Decimal(detalle.cantidad_unidades)
         elif detalle.tipo_item == 'PES':
-            peso_producto = detalle.producto.peso_kg
-            if peso_producto and peso_producto > 0:
-                costo_por_kg = costo_compra / peso_producto
-                costo_productos += costo_por_kg * detalle.cantidad_kg
-            else:
-                detalles_sin_costo += 1
+            cantidad = detalle.cantidad_kg
+        else:
+            raise ValueError(f'Tipo de ítem de venta no reconocido: {detalle.tipo_item}')
 
-    if detalles_sin_costo:
-        return None, None, detalles_sin_costo
+        precio_neto = Decimal(detalle.precio_unitario)
+        if detalle.producto.tipo_impuesto == Producto.TipoImpuesto.IVA_19:
+            precio_neto = (precio_neto / Decimal('1.19')).quantize(
+                Decimal('0.01'),
+                rounding=ROUND_HALF_UP,
+            )
 
-    if total_recaudado:
-        ganancia_estimada = Decimal(total_recaudado) - costo_productos
-        margen_ganancia = ganancia_estimada / Decimal(total_recaudado) * 100
+        ingresos_netos += precio_neto * cantidad
+        costo_productos += detalle.producto.precio_compra_neto * cantidad
+
+    if not detalles and ventas.exists():
+        return None, None
+
+    if ingresos_netos:
+        ganancia_estimada = ingresos_netos - costo_productos
+        margen_ganancia = ganancia_estimada / ingresos_netos * 100
     else:
         ganancia_estimada = Decimal('0')
         margen_ganancia = Decimal('0')
 
-    return margen_ganancia, ganancia_estimada, detalles_sin_costo
+    return margen_ganancia, ganancia_estimada
 
 
 @login_required
@@ -52,19 +65,30 @@ def panel_estadisticas(request):
 
     hoy = timezone.localdate()
 
-    ventas_hoy = Venta.objects.filter(fecha_hora__date=hoy)
+    ventas_hoy = Venta.objects.filter(
+        fecha_hora__date=hoy,
+        estado_registro='ACT',
+    )
     total_recaudado = ventas_hoy.aggregate(total=Sum('total_venta'))['total'] or 0
     cantidad_ventas = ventas_hoy.count()
-    margen_ganancia, ganancia_estimada, detalles_sin_costo = (
-        _calcular_margen_ventas(ventas_hoy, total_recaudado)
-    )
+    margen_ganancia, ganancia_estimada = _calcular_margen_ventas(ventas_hoy)
 
-    productos_rotacion = (
-        Detalle_Venta.objects
-        .values('producto__nombre')
-        .annotate(unidades_vendidas=Sum('cantidad_unidades'))
-        .filter(unidades_vendidas__gt=0)
-        .order_by('-unidades_vendidas', 'producto__nombre')[:10]
+    ventas_activas = Venta.objects.filter(estado_registro='ACT')
+    productos_por_unidad = list(
+        productos_vendidos(ventas_activas)
+        .order_by('-unidades_vendidas', 'producto__nombre')[:5]
+    )
+    productos_por_peso = list(
+        productos_vendidos(ventas_activas)
+        .order_by('-kilos_vendidos', 'producto__nombre')[:5]
+    )
+    productos_rotacion_por_id = {
+        producto['producto__id']: producto
+        for producto in productos_por_unidad + productos_por_peso
+    }
+    productos_rotacion = sorted(
+        productos_rotacion_por_id.values(),
+        key=lambda producto: producto['producto__nombre'],
     )
 
     context = {
@@ -73,9 +97,13 @@ def panel_estadisticas(request):
         'margen_disponible': margen_ganancia is not None,
         'margen_ganancia': margen_ganancia,
         'ganancia_estimada': ganancia_estimada,
-        'detalles_sin_costo': detalles_sin_costo,
         'productos_labels': [item['producto__nombre'] for item in productos_rotacion],
-        'productos_valores': [item['unidades_vendidas'] for item in productos_rotacion],
+        'productos_unidades': [
+            item['unidades_vendidas'] or 0 for item in productos_rotacion
+        ],
+        'productos_kilos': [
+            item['kilos_vendidos'] or 0 for item in productos_rotacion
+        ],
     }
     return render(
         request,
@@ -94,9 +122,7 @@ def ventas_totales(request):
     ventas, periodo, filtro_activo = ventas_por_periodo(request.GET)
 
     total_ventas = ventas.aggregate(total=Sum('total_venta'))['total'] or 0
-    margen_ganancia, ganancia_estimada, detalles_sin_costo = (
-        _calcular_margen_ventas(ventas, total_ventas)
-    )
+    margen_ganancia, ganancia_estimada = _calcular_margen_ventas(ventas)
 
     return render(
         request,
@@ -108,7 +134,6 @@ def ventas_totales(request):
             'margen_disponible': margen_ganancia is not None,
             'margen_ganancia': margen_ganancia,
             'ganancia_estimada': ganancia_estimada,
-            'detalles_sin_costo': detalles_sin_costo,
             'periodo': periodo,
             'filtro_activo': filtro_activo,
         },
@@ -122,17 +147,8 @@ def productos_mayor_rotacion(request):
         messages.error(request, 'No tienes permisos para acceder a esta página.')
         return redirect('')
 
-    productos = (
-        Detalle_Venta.objects
-        .values(
-            'producto__id',
-            'producto__codigo_barras',
-            'producto__nombre',
-            'producto__categoria__nombre',
-        )
-        .annotate(unidades_vendidas=Sum('cantidad_unidades'))
-        .filter(unidades_vendidas__gt=0)
-        .order_by('-unidades_vendidas', 'producto__nombre')
+    productos = productos_vendidos(
+        Venta.objects.filter(estado_registro='ACT')
     )
 
     return render(

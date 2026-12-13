@@ -39,6 +39,7 @@
           <tr>
             <th scope="col">Registro</th>
             <th scope="col">Producto</th>
+            <th scope="col">Lote</th>
             <th scope="col">Motivo</th>
             <th scope="col">Fecha</th>
             <th scope="col" class="text-end">Acción</th>
@@ -56,6 +57,7 @@
               >
             </td>
             <td><strong>{{ object.producto|default:"-" }}</strong></td>
+            <td>{% if object.lote_id %}{{ object.lote.numero_lote }}{% else %}-{% endif %}</td>
             <td>{{ object.motivo|default:"Sin motivo registrado" }}</td>
             <td>{{ object.fecha|date:"d/m/Y"|default:"-" }}</td>
             <td class="text-end">
@@ -69,7 +71,7 @@
           </tr>
           {% empty %}
           <tr id="empty-state">
-            <td colspan="5">
+            <td colspan="6">
               <div class="empty-state">
                 <i class="bi bi-dash-circle" aria-hidden="true"></i>
                 <h2>No hay bajas registradas</h2>

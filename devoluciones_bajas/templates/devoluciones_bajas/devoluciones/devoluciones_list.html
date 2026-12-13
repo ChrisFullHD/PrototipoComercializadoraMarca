@@ -41,38 +41,46 @@ Comercializadora Marca{% endblock %} {% block extra_css %}
         <thead>
           <tr>
             <th scope="col">Registro</th>
+            <th scope="col">Venta</th>
             <th scope="col">Producto</th>
+            <th scope="col">Cantidad</th>
+            <th scope="col">Estado</th>
             <th scope="col">Motivo</th>
             <th scope="col">Fecha</th>
-            <th scope="col" class="text-end">Acción</th>
+            <th scope="col" class="text-end">Acciones</th>
           </tr>
         </thead>
         <tbody>
           {% for object in object_list %}
           <tr
             class="record-row"
-            data-search="{{ object.pk }} {{ object.producto }} {{ object.motivo }} {{ object.fecha }}"
+            data-search="{{ object.pk }} {{ object.venta_id }} {{ object.producto }} {{ object.motivo }} {{ object.fecha }}"
           >
             <td>
               <span class="record-number"
                 >DEV-{{ object.pk|stringformat:"05d" }}</span
               >
             </td>
+            <td>{% if object.venta_id %}#{{ object.venta_id }}{% else %}-{% endif %}</td>
             <td><strong>{{ object.producto|default:"-" }}</strong></td>
+            <td>{{ object.cantidad|default:"-" }}</td>
+            <td>{{ object.get_estado_display|default:"-" }}</td>
             <td>{{ object.motivo|default:"Sin motivo registrado" }}</td>
             <td>{{ object.fecha|date:"d/m/Y"|default:"-" }}</td>
             <td class="text-end">
-              <a
-                class="btn detail-button"
-                href="{% url 'detalle_devolucion' object.pk %}"
-              >
+              <a class="btn detail-button" href="{% url 'detalle_devolucion' object.pk %}">
                 Ver detalle
               </a>
+              {% if object.estado == "PEN" and object.detalle_venta_id %}
+              <a class="btn btn-primary-action" href="{% url 'aceptar_devolucion' object.pk %}">
+                Aceptar
+              </a>
+              {% endif %}
             </td>
           </tr>
           {% empty %}
           <tr id="empty-state">
-            <td colspan="5">
+            <td colspan="8">
               <div class="empty-state">
                 <i class="bi bi-arrow-return-left" aria-hidden="true"></i>
                 <h2>No hay devoluciones registradas</h2>
