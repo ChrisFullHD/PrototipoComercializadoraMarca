@@ -132,7 +132,7 @@
                   {% if ventas_totales_url %}<a class="cm-nav-sublink" href="{{ ventas_totales_url }}">Ventas totales</a>{% endif %}
                   {% if productos_mayor_rotacion_url %}<a class="cm-nav-sublink" href="{{ productos_mayor_rotacion_url }}">Mayor rotación</a>{% endif %}
                   {% if stock_productos_url %}<a class="cm-nav-sublink" href="{{ stock_productos_url }}">Stock de productos</a>{% endif %}
-                  <a class="cm-nav-sublink" href="#">Reportes</a>
+                  <a class="cm-nav-sublink" href="{% url 'reportes_estadisticas' %}">Reportes</a>
                 </div>
               </details>
             {% endif %}
