@@ -7,6 +7,7 @@ from django.db import transaction
 from django.db.models import F, Q, Sum
 from django.utils import timezone
 from inventario.models import Lote, Movimientos_Inventario, Producto
+from notificaciones.services import sincronizar_stock_producto
 from usuarios.models import Perfil
 from .models import Venta, Detalle_Venta, VentaFiada
 from .forms import AnularVentaFiadaForm, RegistroVentaFiadaForm, VentaFiadaForm
@@ -26,7 +27,8 @@ def _calcular_saldo_fiado(venta_fiada):
 
 
 def _restaurar_stock_venta(venta, perfil):
-    for detalle in venta.detalles.all():
+    productos_afectados = {}
+    for detalle in venta.detalles.select_related('producto'):
         lote = Lote.objects.select_for_update().get(pk=detalle.lote_id)
         cantidad = (
             Decimal(detalle.cantidad_unidades)
@@ -49,6 +51,10 @@ def _restaurar_stock_venta(venta, perfil):
             operacion='MOD',
             cantidad=cantidad,
         )
+        productos_afectados[detalle.producto_id] = detalle.producto
+
+    for producto in productos_afectados.values():
+        sincronizar_stock_producto(producto)
 
 
 def _productos_disponibles():
@@ -258,6 +264,7 @@ def _registrar_detalles_y_descontar_stock(venta, producto, tipo_item, cantidad, 
             operacion='VEN',
             cantidad=cantidad_lote,
         )
+    sincronizar_stock_producto(producto)
     return subtotal_total
 
 
