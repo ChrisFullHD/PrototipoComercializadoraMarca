@@ -2,7 +2,7 @@ from django.db import models
 from django.contrib.auth.models import User
 from django.core.validators import MinValueValidator
 from decimal import Decimal
-from inventario.models import Producto_Unitario, Instancia_Producto_Peso
+from inventario.models import Lote, Producto
 
 
 ESTADO_REGISTRO = [
@@ -78,18 +78,16 @@ class Detalle_Venta(models.Model):
         verbose_name='Venta'
     )
     producto = models.ForeignKey(
-        Producto_Unitario,
+        Producto,
         on_delete=models.PROTECT,
         related_name='detalles_venta',
         verbose_name='Producto'
     )
-    instancia_peso = models.ForeignKey(
-        Instancia_Producto_Peso,
-        on_delete=models.SET_NULL,
-        blank=True,
-        null=True,
+    lote = models.ForeignKey(
+        Lote,
+        on_delete=models.PROTECT,
         related_name='detalles_venta',
-        verbose_name='Instancia por peso'
+        verbose_name='Lote de origen'
     )
     tipo_item = models.CharField(
         max_length=3,

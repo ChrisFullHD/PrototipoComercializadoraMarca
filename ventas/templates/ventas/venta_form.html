@@ -14,7 +14,7 @@
     <div>
       <p class="ventas-page__eyebrow">Gestión comercial</p>
       <h1>Registrar venta</h1>
-      <p>Escanea o selecciona productos por unidad y/o por peso para registrar la venta.</p>
+      <p>Escanea o selecciona productos. El sistema asignará automáticamente los lotes según FIFO o FEFO.</p>
     </div>
     <a class="btn btn-outline-secondary" href="{% url 'lista_ventas' %}">
       <i class="bi bi-arrow-left" aria-hidden="true"></i>
@@ -50,12 +50,6 @@
     >
       <p id="mensajeLectorVenta" class="mb-2"></p>
       <div id="accionesLectorVenta" class="d-flex flex-wrap gap-2 d-none" hidden>
-        <button type="button" class="btn btn-sm btn-outline-primary d-none" data-accion-lector="unidad" hidden>
-          Agregar 1 unidad
-        </button>
-        <button type="button" class="btn btn-sm btn-outline-primary d-none" data-accion-lector="peso" hidden>
-          Elegir lote e ingresar peso
-        </button>
         <button type="button" class="btn btn-sm btn-outline-secondary d-none" data-accion-lector="buscar-unidad" hidden>
           Buscar manualmente por unidad
         </button>
@@ -111,14 +105,14 @@
                 <tr
                   class="fila-unidad"
                   data-product-id="{{ prod.id }}"
-                  data-barcode="{{ prod.codigo_barras|lower }}"
+                  data-barcode="{{ prod.codigo_barras|default_if_none:''|lower }}"
                   data-nombre="{{ prod.nombre|lower }}"
-                  data-precio="{{ prod.precio_venta_unidad }}"
+                  data-precio="{{ prod.precio_venta_con_iva }}"
                 >
-                  <td><code>{{ prod.codigo_barras }}</code></td>
+                  <td><code>{{ prod.codigo_barras|default:"Sin código" }}</code></td>
                   <td class="fw-semibold">{{ prod.nombre }}</td>
-                  <td>${{ prod.precio_venta_unidad }}</td>
-                  <td>{{ prod.unidades_stock }}</td>
+                  <td>${{ prod.precio_venta_con_iva }}</td>
+                  <td>{{ prod.stock_disponible }}</td>
                   <td>
                     <input type="hidden" name="producto_unidad_id" value="{{ prod.id }}">
                     <input
@@ -126,7 +120,7 @@
                       name="cantidad_unidad"
                       class="form-control form-control-sm input-cantidad-unidad"
                       min="0"
-                      max="{{ prod.unidades_stock }}"
+                      max="{{ prod.stock_disponible }}"
                       step="1"
                       value="{{ prod.cantidad_seleccionada|default:'0' }}"
                       aria-label="Cantidad para {{ prod.nombre }}"
@@ -151,7 +145,7 @@
           <div class="ventas-page__toolbar">
             <div>
               <h2 id="peso-title">Productos por peso</h2>
-              <p>Busca por código de barras o nombre e ingresa el peso en kilogramos (ej. 0.250 para 250 g).</p>
+              <p>Busca por código de barras o nombre e ingresa el peso en kilogramos. El lote se asigna automáticamente.</p>
             </div>
             <div style="min-width: 240px;">
               <label class="visually-hidden" for="filtroPeso">Buscar producto por código de barras o nombre</label>
@@ -171,7 +165,6 @@
                 <tr>
                   <th scope="col">Código</th>
                   <th scope="col">Producto</th>
-                  <th scope="col">Lote / Venc.</th>
                   <th scope="col">Precio / kg</th>
                   <th scope="col">Disp. (kg)</th>
                   <th scope="col" style="width: 150px;">Peso (kg)</th>
@@ -179,37 +172,36 @@
                 </tr>
               </thead>
               <tbody>
-                {% for inst in instancias_peso %}
+                {% for prod in productos_peso %}
                 <tr
                   class="fila-peso"
-                  data-product-id="{{ inst.producto_id }}"
-                  data-barcode="{{ inst.producto.codigo_barras|default_if_none:''|lower }}"
-                  data-nombre="{{ inst.producto.nombre|lower }}"
-                  data-precio-kg="{{ inst.precio_kg }}"
+                  data-product-id="{{ prod.id }}"
+                  data-barcode="{{ prod.codigo_barras|default_if_none:''|lower }}"
+                  data-nombre="{{ prod.nombre|lower }}"
+                  data-precio-kg="{{ prod.precio_venta_con_iva }}"
                 >
-                  <td><code>{{ inst.producto.codigo_barras|default:"Sin código" }}</code></td>
-                  <td class="fw-semibold">{{ inst.producto.nombre }}</td>
-                  <td>{{ inst.lote.numero_lote }} ({{ inst.lote.fecha_vencimiento|date:"d/m/Y" }})</td>
-                  <td>${{ inst.precio_kg }}</td>
-                  <td>{{ inst.cantidad_kg }} kg</td>
+                  <td><code>{{ prod.codigo_barras|default:"Sin código" }}</code></td>
+                  <td class="fw-semibold">{{ prod.nombre }}</td>
+                  <td>${{ prod.precio_venta_con_iva }} / kg</td>
+                  <td>{{ prod.stock_disponible }} kg</td>
                   <td>
-                    <input type="hidden" name="instancia_peso_id" value="{{ inst.id }}">
+                    <input type="hidden" name="producto_peso_id" value="{{ prod.id }}">
                     <input
                       type="number"
                       name="cantidad_kg"
                       class="form-control form-control-sm input-cantidad-kg"
                       min="0"
-                      max="{{ inst.cantidad_kg }}"
-                      step="0.001"
-                      value="{{ inst.cantidad_seleccionada|default:'0' }}"
-                      aria-label="Peso en kg para {{ inst.producto.nombre }}"
+                      max="{{ prod.stock_disponible }}"
+                      step="0.0001"
+                      value="{{ prod.cantidad_seleccionada|default:'0' }}"
+                      aria-label="Peso en kg para {{ prod.nombre }}"
                     >
                   </td>
                   <td class="text-end fw-bold subtotal-peso">$0</td>
                 </tr>
                 {% empty %}
                 <tr>
-                  <td colspan="7" class="ventas-page__empty">
+                  <td colspan="6" class="ventas-page__empty">
                     No hay productos por peso con stock disponible.
                   </td>
                 </tr>
@@ -369,7 +361,6 @@
     const medioPagoSelect = document.getElementById('id_medio_pago');
     const bloqueFiado = document.getElementById('bloqueDatosFiado');
     const inputClienteNombre = document.getElementById('id_cliente_nombre');
-    let productoEscaneadoPendiente = null;
 
     function formatCLP(valor) {
       return '$' + Math.round(valor).toLocaleString('es-CL');
@@ -393,6 +384,7 @@
 
       const controlesCantidad = document.createElement('div');
       controlesCantidad.className = 'd-flex align-items-center flex-wrap gap-2 mt-2';
+      let detalleProducto = null;
 
       if (control.tipo === 'unidad') {
         const botonDisminuir = document.createElement('button');
@@ -417,10 +409,9 @@
         controlesCantidad.append(botonDisminuir, cantidadProducto, botonAumentar);
       } else {
         if (detalle) {
-          const detalleProducto = document.createElement('small');
+          detalleProducto = document.createElement('small');
           detalleProducto.className = 'd-block text-secondary';
           detalleProducto.textContent = detalle;
-          descripcion.appendChild(detalleProducto);
         }
 
         const inputCantidad = document.createElement('input');
@@ -429,7 +420,7 @@
         inputCantidad.style.width = '6.5rem';
         inputCantidad.min = '0';
         inputCantidad.max = String(control.max);
-        inputCantidad.step = '0.001';
+        inputCantidad.step = '0.0001';
         inputCantidad.value = String(control.cantidad);
         inputCantidad.setAttribute(
           'aria-label',
@@ -454,7 +445,11 @@
       precio.className = 'text-nowrap';
       precio.textContent = formatCLP(subtotal);
 
-      descripcion.append(nombreProducto, controlesCantidad);
+      descripcion.appendChild(nombreProducto);
+      if (detalleProducto) {
+        descripcion.appendChild(detalleProducto);
+      }
+      descripcion.appendChild(controlesCantidad);
       fila.append(descripcion, precio);
       item.appendChild(fila);
       resumenProductos.appendChild(item);
@@ -499,15 +494,14 @@
 
         if (kg > 0) {
           const nombre = fila.querySelector('td:nth-child(2)').textContent.trim();
-          const lote = fila.querySelector('td:nth-child(3)').textContent.trim();
-          const idInstancia = fila.querySelector('input[name="instancia_peso_id"]').value;
+          const productoId = fila.querySelector('input[name="producto_peso_id"]').value;
           if (actualizarResumen) {
             agregarProductoAlResumen(nombre, subtotal, {
               tipo: 'peso',
-              id: idInstancia,
+              id: productoId,
               cantidad: kg,
               max: parseFloat(inputKg.max || '0'),
-            }, `Lote: ${lote}`);
+            }, 'Lote asignado automáticamente (FIFO/FEFO)');
           }
           productosSeleccionados += 1;
         }
@@ -526,7 +520,7 @@
     function buscarInputCantidadResumen(item) {
       const esUnidad = item.dataset.itemType === 'unidad';
       const filas = esUnidad ? filasUnidad : filasPeso;
-      const nombreId = esUnidad ? 'producto_unidad_id' : 'instancia_peso_id';
+      const nombreId = esUnidad ? 'producto_unidad_id' : 'producto_peso_id';
       const nombreCantidad = esUnidad ? '.input-cantidad-unidad' : '.input-cantidad-kg';
       const fila = Array.from(filas).find((elemento) => {
         const idInput = elemento.querySelector(`input[name="${nombreId}"]`);
@@ -620,7 +614,6 @@
     }
 
     function ocultarAccionesLector() {
-      productoEscaneadoPendiente = null;
       accionesLectorVenta.hidden = true;
       accionesLectorVenta.classList.add('d-none');
       accionesLector.forEach((accion) => {
@@ -670,7 +663,7 @@
       );
     }
 
-    function mostrarLotesEscaneados(producto) {
+    function mostrarProductoPesoEscaneado(producto) {
       const filasProducto = Array.from(filasPeso).filter(
         (item) => item.dataset.productId === String(producto.id)
       );
@@ -687,7 +680,7 @@
       filasProducto.forEach((fila) => fila.classList.add('table-warning'));
       filasProducto[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
       mostrarResultadoLector(
-        `Producto por peso encontrado. ${filasProducto.length > 1 ? 'Elige uno de los lotes disponibles y' : 'Ingresa'} el peso en kg manualmente.`,
+        'Producto por peso encontrado. Ingresa el peso en kg; el sistema asignará el lote automáticamente.',
         'success',
         ['lector']
       );
@@ -702,17 +695,10 @@
         (item) => item.dataset.productId === String(producto.id)
       );
 
-      if (filasUnidadProducto.length && filasPesoProducto.length) {
-        productoEscaneadoPendiente = producto;
-        mostrarResultadoLector(
-          `"${producto.name}" tiene stock por unidad y por peso. Elige cómo agregarlo.`,
-          'info',
-          ['unidad', 'peso']
-        );
-      } else if (filasUnidadProducto.length) {
+      if (filasUnidadProducto.length) {
         agregarUnidadEscaneada(producto);
       } else if (filasPesoProducto.length) {
-        mostrarLotesEscaneados(producto);
+        mostrarProductoPesoEscaneado(producto);
       } else {
         mostrarResultadoLector(
           `"${producto.name}" está registrado, pero no tiene stock disponible para la venta.`,
@@ -744,7 +730,6 @@
     });
 
     lectorVenta?.addEventListener('barcode:product-not-found', function (event) {
-      productoEscaneadoPendiente = null;
       mostrarResultadoLector(
         `Producto no encontrado para el código ${event.detail.code}. Puedes buscar manualmente otro producto en las tablas.`,
         'warning',
@@ -755,13 +740,7 @@
     accionesLector.forEach((accion) => {
       accion.addEventListener('click', function () {
         const tipoAccion = this.dataset.accionLector;
-        if (tipoAccion === 'unidad' && productoEscaneadoPendiente) {
-          agregarUnidadEscaneada(productoEscaneadoPendiente);
-          ocultarAccionesLector();
-        } else if (tipoAccion === 'peso' && productoEscaneadoPendiente) {
-          mostrarLotesEscaneados(productoEscaneadoPendiente);
-          productoEscaneadoPendiente = null;
-        } else if (tipoAccion === 'buscar-unidad') {
+        if (tipoAccion === 'buscar-unidad') {
           filtroInput?.scrollIntoView({ behavior: 'smooth', block: 'center' });
           filtroInput?.focus();
           ocultarAccionesLector();

@@ -1,5 +1,8 @@
 from django import forms
+from django.core.exceptions import ValidationError
 from django.utils import timezone
+from decimal import Decimal, ROUND_HALF_UP
+from inventario.models import Producto
 from .models import Venta, Detalle_Venta, VentaFiada
 
 
@@ -37,7 +40,7 @@ class RegistroVentaFiadaForm(forms.Form):
 class VentaForm(forms.ModelForm):
     class Meta:
         model = Venta
-        fields = ['medio_pago', 'total_venta']
+        fields = ['medio_pago']
 
 
 class DetalleVentaForm(forms.ModelForm):
@@ -45,13 +48,81 @@ class DetalleVentaForm(forms.ModelForm):
         model = Detalle_Venta
         fields = [
             'producto',
-            'instancia_peso',
+            'lote',
             'tipo_item',
             'cantidad_unidades',
             'cantidad_kg',
-            'precio_unitario',
-            'subtotal',
         ]
+
+    def clean(self):
+        cleaned_data = super().clean()
+        producto = cleaned_data.get('producto')
+        lote = cleaned_data.get('lote')
+        tipo_item = cleaned_data.get('tipo_item')
+        cantidad_unidades = cleaned_data.get('cantidad_unidades')
+        cantidad_kg = cleaned_data.get('cantidad_kg')
+
+        if producto and lote and lote.producto_id != producto.pk:
+            self.add_error('lote', 'El lote seleccionado no corresponde al producto.')
+            return cleaned_data
+
+        if not producto or not tipo_item:
+            return cleaned_data
+
+        if tipo_item == 'UNI':
+            if producto.tipo_venta != Producto.TipoVenta.UNIDAD:
+                self.add_error(
+                    'tipo_item',
+                    'Este producto no está configurado para venderse por unidad.',
+                )
+            if not cantidad_unidades or cantidad_unidades <= 0:
+                self.add_error(
+                    'cantidad_unidades',
+                    'La cantidad debe ser mayor a cero.',
+                )
+            if cantidad_kg:
+                self.add_error(
+                    'cantidad_kg',
+                    'Un producto por unidad no puede tener una cantidad en kg.',
+                )
+            cantidad = Decimal(cantidad_unidades or 0)
+        else:
+            if producto.tipo_venta != Producto.TipoVenta.PESO:
+                self.add_error(
+                    'tipo_item',
+                    'Este producto no está configurado para venderse por peso.',
+                )
+            if not cantidad_kg or cantidad_kg <= 0:
+                self.add_error(
+                    'cantidad_kg',
+                    'El peso debe ser mayor a cero.',
+                )
+            if cantidad_unidades:
+                self.add_error(
+                    'cantidad_unidades',
+                    'Un producto por peso no puede tener cantidad en unidades.',
+                )
+            cantidad = cantidad_kg or Decimal('0')
+
+        if cantidad > 0:
+            try:
+                producto.validar_cantidad(cantidad)
+            except ValidationError as error:
+                campo_cantidad = (
+                    'cantidad_unidades' if tipo_item == 'UNI' else 'cantidad_kg'
+                )
+                self.add_error(campo_cantidad, error)
+                return cleaned_data
+
+        precio = producto.precio_venta_con_iva
+        self.instance.precio_unitario = precio
+        self.instance.subtotal = int(
+            (Decimal(precio) * cantidad).quantize(
+                Decimal('1'),
+                rounding=ROUND_HALF_UP,
+            )
+        )
+        return cleaned_data
 
 
 class VentaFiadaForm(forms.ModelForm):
