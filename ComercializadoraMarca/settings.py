@@ -29,6 +29,7 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    'import_export',
     'inventario',
     'facturas',
     'notificaciones',
@@ -138,5 +139,5 @@ MAILERS = {
 
 # Rutas autenticación (app usuarios)
 LOGIN_URL = '/usuarios/login/' 
-LOGIN_REDIRECT_URL = '/ventas/' 
+LOGIN_REDIRECT_URL = '/ventas/registrar/' 
 LOGOUT_REDIRECT_URL = '/usuarios/login/'

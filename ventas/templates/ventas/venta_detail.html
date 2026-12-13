@@ -25,33 +25,50 @@
         <i class="bi bi-plus-circle" aria-hidden="true"></i>
         Nueva venta
       </a>
-      <a class="btn btn-outline-danger" href="{% url 'eliminar_venta' venta.id %}">
-        <i class="bi bi-trash" aria-hidden="true"></i>
-        Eliminar venta
-      </a>
+      {% if user.is_authenticated and user.perfil.rol.nombre == 'Administrador' and venta.estado_registro == 'ACT' and venta.medio_pago != 'FIA' %}
+        <a class="btn btn-outline-danger" href="{% url 'anular_venta' venta.id %}">
+          <i class="bi bi-slash-circle" aria-hidden="true"></i>
+          Anular venta
+        </a>
+      {% endif %}
     </div>
   </header>
 
   <section class="ventas-page__panel mb-4" aria-labelledby="resumen-venta-detalle">
     <h2 id="resumen-venta-detalle" class="h5 fw-bold mb-3">Información general</h2>
     <div class="row g-3">
-      <div class="col-12 col-md-3">
+      <div class="col-12 col-sm-6 col-xl">
         <div class="text-secondary small">N.º de venta</div>
         <div class="fw-bold">#{{ venta.id }}</div>
       </div>
-      <div class="col-12 col-md-3">
+      <div class="col-12 col-sm-6 col-xl">
         <div class="text-secondary small">Fecha y hora</div>
         <div class="fw-semibold">{{ venta.fecha_hora|date:"d/m/Y H:i" }}</div>
       </div>
-      <div class="col-12 col-md-3">
+      <div class="col-12 col-sm-6 col-xl">
         <div class="text-secondary small">Medio de pago</div>
         <div><span class="ventas-page__tag">{{ venta.get_medio_pago_display }}</span></div>
       </div>
-      <div class="col-12 col-md-3">
+      <div class="col-12 col-sm-6 col-xl">
+        <div class="text-secondary small">Estado</div>
+        <div>
+          {% if venta.estado_registro == 'ANU' %}
+            <span class="badge text-bg-danger">{{ venta.get_estado_registro_display }}</span>
+          {% else %}
+            <span class="badge text-bg-success">{{ venta.get_estado_registro_display }}</span>
+          {% endif %}
+        </div>
+      </div>
+      <div class="col-12 col-sm-6 col-xl">
         <div class="text-secondary small">Total de la venta</div>
         <div class="fw-bold fs-5">${{ venta.total_venta }}</div>
       </div>
     </div>
+    {% if venta.estado_registro == 'ANU' %}
+      <hr>
+      <h3 class="h6 fw-bold">Datos de anulación</h3>
+      <p class="mb-1">Anulada el {{ venta.fecha_anulacion|date:"d/m/Y H:i" }} por {{ venta.anulada_por.username|default:"Usuario no disponible" }}.</p>
+    {% endif %}
   </section>
 
   <section class="ventas-page__panel" aria-labelledby="detalle-items-title">
@@ -70,24 +87,34 @@
             <th scope="col">Producto</th>
             <th scope="col">Tipo</th>
             <th scope="col">Cantidad / Peso</th>
-            <th scope="col">Precio aplicado</th>
+            <th scope="col">Lote de origen</th>
+            <th scope="col">Precio aplicado al vender</th>
             <th scope="col" class="text-end">Subtotal</th>
           </tr>
         </thead>
         <tbody>
           {% for det in venta.detalles.all %}
           <tr>
-            <td><code>{{ det.producto.codigo_barras }}</code></td>
+            <td><code>{{ det.producto.codigo_barras|default:"Sin código" }}</code></td>
             <td class="fw-semibold">{{ det.producto.nombre }}</td>
             <td>{{ det.get_tipo_item_display }}</td>
             <td>
               {% if det.tipo_item == 'PES' %}
                 {{ det.cantidad_kg }} kg
-                {% if det.instancia_peso %}
-                  <span class="text-secondary small">(Lote {{ det.instancia_peso.lote.numero_lote }})</span>
-                {% endif %}
               {% else %}
                 {{ det.cantidad_unidades }} unidad(es)
+              {% endif %}
+            </td>
+            <td>
+              {% if det.lote %}
+                {{ det.lote.numero_lote }}
+                {% if det.lote.fecha_vencimiento %}
+                  <span class="text-secondary small">
+                    (vence {{ det.lote.fecha_vencimiento|date:"d/m/Y" }})
+                  </span>
+                {% endif %}
+              {% else %}
+                <span class="text-secondary">No registrado</span>
               {% endif %}
             </td>
             <td>
@@ -97,7 +124,7 @@
           </tr>
           {% empty %}
           <tr>
-            <td colspan="6" class="ventas-page__empty">
+            <td colspan="7" class="ventas-page__empty">
               Esta venta no tiene productos detallados.
             </td>
           </tr>

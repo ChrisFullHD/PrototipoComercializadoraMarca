@@ -13,7 +13,7 @@
     <div>
       <p class="ventas-page__eyebrow">Cuentas por cobrar · Venta #{{ fiada.id }}</p>
       <h1>Editar venta fiada</h1>
-      <p>Actualiza los datos del cliente, la fecha acordada, el estado o las observaciones.</p>
+      <p>Actualiza los datos del cliente, el total abonado, la fecha acordada o las observaciones.</p>
     </div>
     <a class="btn btn-outline-secondary" href="{% url 'detalle_venta_fiada' fiada.id %}">
       <i class="bi bi-arrow-left" aria-hidden="true"></i>
@@ -26,7 +26,7 @@
       <span class="venta-fiada-edit__icon" aria-hidden="true"><i class="bi bi-pencil-square"></i></span>
       <div>
         <h2 id="form-fiada-title">Información editable</h2>
-        <p>El monto fiado y los abonos registrados no se modifican desde esta pantalla.</p>
+        <p>El estado se calcula automáticamente. Ingresa el total que el cliente ha abonado hasta ahora, no solo el último pago.</p>
       </div>
     </div>
 
@@ -70,12 +70,26 @@
         </div>
 
         <div class="col-12 col-md-6">
-          <label class="form-label fw-semibold" for="{{ form.estado.id_for_label }}">
-            Estado
+          <label class="form-label fw-semibold" for="{{ form.abono_inicial.id_for_label }}">
+            Total abonado hasta ahora
           </label>
-          {{ form.estado }}
-          {% if form.estado.errors %}
-            <div class="venta-fiada-edit__error">{{ form.estado.errors }}</div>
+          {{ form.abono_inicial }}
+          <div class="form-text">
+            Monto fiado: ${{ fiada.monto_fiado }}. Saldo pendiente actual: ${{ saldo_pendiente }}.
+          </div>
+          {% if form.abono_inicial.errors %}
+            <div class="venta-fiada-edit__error">{{ form.abono_inicial.errors }}</div>
+          {% endif %}
+        </div>
+
+        <div class="col-12 col-md-6">
+          <label class="form-label fw-semibold" for="{{ form.abono_hoy.id_for_label }}">
+            Abono de hoy
+          </label>
+          {{ form.abono_hoy }}
+          <div class="form-text">Este monto se sumará al total abonado al guardar.</div>
+          {% if form.abono_hoy.errors %}
+            <div class="venta-fiada-edit__error">{{ form.abono_hoy.errors }}</div>
           {% endif %}
         </div>
 
@@ -107,7 +121,7 @@
   (function () {
     const form = document.querySelector('.venta-fiada-edit form');
     if (!form) return;
-    form.querySelectorAll('input[type="text"], input[type="date"]').forEach((el) => {
+    form.querySelectorAll('input[type="text"], input[type="date"], input[type="number"]').forEach((el) => {
       el.classList.add('form-control');
     });
     form.querySelectorAll('select').forEach((el) => {

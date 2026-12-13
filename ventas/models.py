@@ -2,7 +2,13 @@ from django.db import models
 from django.contrib.auth.models import User
 from django.core.validators import MinValueValidator
 from decimal import Decimal
-from inventario.models import Producto_Unitario, Instancia_Producto_Peso
+from inventario.models import Lote, Producto
+
+
+ESTADO_REGISTRO = [
+    ('ACT', 'Activa'),
+    ('ANU', 'Anulada'),
+]
 
 
 class Venta(models.Model):
@@ -35,6 +41,25 @@ class Venta(models.Model):
         validators=[MinValueValidator(0)],
         verbose_name='Total de la venta'
     )
+    estado_registro = models.CharField(
+        max_length=3,
+        choices=ESTADO_REGISTRO,
+        default='ACT',
+        verbose_name='Estado del registro'
+    )
+    anulada_por = models.ForeignKey(
+        User,
+        on_delete=models.PROTECT,
+        blank=True,
+        null=True,
+        related_name='ventas_anuladas',
+        verbose_name='Anulada por'
+    )
+    fecha_anulacion = models.DateTimeField(
+        blank=True,
+        null=True,
+        verbose_name='Fecha y hora de anulación'
+    )
 
     def __str__(self):
         return f'Venta #{self.id} - ${self.total_venta}'
@@ -53,18 +78,16 @@ class Detalle_Venta(models.Model):
         verbose_name='Venta'
     )
     producto = models.ForeignKey(
-        Producto_Unitario,
+        Producto,
         on_delete=models.PROTECT,
         related_name='detalles_venta',
         verbose_name='Producto'
     )
-    instancia_peso = models.ForeignKey(
-        Instancia_Producto_Peso,
-        on_delete=models.SET_NULL,
-        blank=True,
-        null=True,
+    lote = models.ForeignKey(
+        Lote,
+        on_delete=models.PROTECT,
         related_name='detalles_venta',
-        verbose_name='Instancia por peso'
+        verbose_name='Lote de origen'
     )
     tipo_item = models.CharField(
         max_length=3,
@@ -151,6 +174,30 @@ class VentaFiada(models.Model):
         choices=ESTADO_FIADO,
         default='PEN',
         verbose_name='Estado'
+    )
+    estado_registro = models.CharField(
+        max_length=3,
+        choices=ESTADO_REGISTRO,
+        default='ACT',
+        verbose_name='Estado del registro'
+    )
+    anulada_por = models.ForeignKey(
+        User,
+        on_delete=models.PROTECT,
+        blank=True,
+        null=True,
+        related_name='ventas_fiadas_anuladas',
+        verbose_name='Anulada por'
+    )
+    fecha_anulacion = models.DateTimeField(
+        blank=True,
+        null=True,
+        verbose_name='Fecha y hora de anulación'
+    )
+    motivo_anulacion = models.TextField(
+        blank=True,
+        default='',
+        verbose_name='Motivo de anulación'
     )
     detalle = models.TextField(
         blank=True,

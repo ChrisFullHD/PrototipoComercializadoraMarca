@@ -24,13 +24,13 @@ La aplicación permite gestionar los productos y sus existencias, registrar vent
 
 5. **Proveedores:** Permite registrar y consultar información de contacto de los proveedores para facilitar las gestiones relacionadas con la reposición de productos.
 
-6. **Estadísticas/Reportes:** Permite consultar información sobre las ventas, los ingresos y los productos con mayor rotación. Además, permite generar y exportar reportes periódicos de ventas e inventario.
+6. **Estadísticas/Reportes:** Permite consultar información sobre las ventas, los ingresos, el margen estimado, los productos más vendidos y el stock. Los administradores pueden filtrar reportes de ventas por día, mes o año y exportar ventas, detalles, totales, rankings y existencias en CSV o XLSX mediante `django-import-export`.
 
 7. **Facturas:** Permite registrar y consultar información relacionada con las facturas del negocio mediante un apartado de estructura sencilla.
 
 8. **Usuarios:** Permite administrar las cuentas de acceso al sistema y establecer permisos según los roles definidos. Contempla dos roles principales: administrador y empleado.
 
-9. **Respaldos:** Permite crear y guardar respaldos de la base de datos en la nube.
+9. **Respaldos:** Permite a los administradores crear y descargar copias completas de SQLite guardadas en un directorio privado del servidor, así como restaurarlas con validación y una copia automática previa.
 
 ## Tecnologías utilizadas
 
