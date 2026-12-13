@@ -19,16 +19,25 @@
       <h1>Lotes</h1>
       <p>Lotes y fechas de vencimiento registrados.</p>
     </div>
-    <a class="inventory-add-button" href="{% url 'lote_crear' %}">
-      <i class="bi bi-plus-lg" aria-hidden="true"></i> Agregar lote
-    </a>
+    <div class="inventory-heading-actions">
+      {% include "componentes/inventario_ayuda.html" with help_section="lotes" help_titulo="lotes" %}
+      <a class="inventory-add-button" href="{% url 'lote_crear' %}">
+        <i class="bi bi-plus-lg" aria-hidden="true"></i> Agregar lote
+      </a>
+    </div>
   </header>
   <section class="inventory-section">
     <div class="inventory-table-wrap">
       <table class="inventory-table">
         <thead>
           <tr>
+            <th scope="col">Producto</th>
             <th scope="col">Número/código</th>
+            <th scope="col">Cantidad disponible</th>
+            <th scope="col">Cantidad inicial</th>
+            <th scope="col">Merma acumulada</th>
+            <th scope="col">Proveedor</th>
+            <th scope="col">Estado</th>
             <th scope="col">Fecha de vencimiento</th>
             <th scope="col">Acciones</th>
           </tr>
@@ -36,21 +45,42 @@
         <tbody>
           {% for lote in lotes %}
             <tr>
+              <td>{{ lote.producto.nombre }}</td>
               <td>{{ lote.numero_lote }}</td>
-              <td>{{ lote.fecha_vencimiento|date:"d/m/Y" }}</td>
+              <td>
+                {% if lote.producto.tipo_venta == 'UNI' %}
+                  {{ lote.cantidad_disponible|floatformat:0 }}
+                {% else %}
+                  {{ lote.cantidad_disponible|floatformat:-2 }}
+                {% endif %}
+              </td>
+              <td>
+                {% if lote.producto.tipo_venta == 'UNI' %}
+                  {{ lote.cantidad_inicial|floatformat:0 }}
+                {% else %}
+                  {{ lote.cantidad_inicial|floatformat:-2 }}
+                {% endif %}
+              </td>
+              <td>
+                {% if lote.producto.tipo_venta == 'UNI' %}
+                  {{ lote.merma_acumulada|floatformat:0 }}
+                {% else %}
+                  {{ lote.merma_acumulada|floatformat:-2 }}
+                {% endif %}
+              </td>
+              <td>{{ lote.proveedor|default:"Sin proveedor registrado" }}</td>
+              <td>{{ lote.get_estado_display }}</td>
+              <td>{{ lote.fecha_vencimiento|date:"d/m/Y"|default:"Sin vencimiento" }}</td>
               <td>
                 <div class="inventory-row-actions">
                   <a class="inventory-icon-button" href="{% url 'lote_editar' pk=lote.pk %}" aria-label="Modificar lote {{ lote.numero_lote }}" title="Modificar">
                     <i class="bi bi-pencil" aria-hidden="true"></i>
                   </a>
-                  <a class="inventory-icon-button inventory-delete-link" href="{% url 'lote_eliminar' pk=lote.pk %}" aria-label="Eliminar lote {{ lote.numero_lote }}" title="Eliminar">
-                    <i class="bi bi-trash" aria-hidden="true"></i>
-                  </a>
                 </div>
               </td>
             </tr>
           {% empty %}
-            <tr><td class="inventory-empty" colspan="3">No hay lotes registrados.</td></tr>
+            <tr><td class="inventory-empty" colspan="9">No hay lotes registrados.</td></tr>
           {% endfor %}
         </tbody>
       </table>

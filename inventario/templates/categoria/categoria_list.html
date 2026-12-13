@@ -19,9 +19,12 @@
       <h1>Categorías</h1>
       <p>Categorías disponibles para clasificar productos.</p>
     </div>
-    <a class="inventory-add-button" href="{% url 'categoria_crear' %}">
-      <i class="bi bi-plus-lg" aria-hidden="true"></i> Agregar categoría
-    </a>
+    <div class="inventory-heading-actions">
+      {% include "componentes/inventario_ayuda.html" with help_section="categorias" help_titulo="categorías" %}
+      <a class="inventory-add-button" href="{% url 'categoria_crear' %}">
+        <i class="bi bi-plus-lg" aria-hidden="true"></i> Agregar categoría
+      </a>
+    </div>
   </header>
   <section class="inventory-section">
     <div class="inventory-table-wrap">

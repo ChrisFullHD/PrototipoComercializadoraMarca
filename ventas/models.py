@@ -5,6 +5,12 @@ from decimal import Decimal
 from inventario.models import Producto_Unitario, Instancia_Producto_Peso
 
 
+ESTADO_REGISTRO = [
+    ('ACT', 'Activa'),
+    ('ANU', 'Anulada'),
+]
+
+
 class Venta(models.Model):
     MEDIO_PAGO = [
         ('EFE', 'Efectivo'),
@@ -34,6 +40,25 @@ class Venta(models.Model):
         default=0,
         validators=[MinValueValidator(0)],
         verbose_name='Total de la venta'
+    )
+    estado_registro = models.CharField(
+        max_length=3,
+        choices=ESTADO_REGISTRO,
+        default='ACT',
+        verbose_name='Estado del registro'
+    )
+    anulada_por = models.ForeignKey(
+        User,
+        on_delete=models.PROTECT,
+        blank=True,
+        null=True,
+        related_name='ventas_anuladas',
+        verbose_name='Anulada por'
+    )
+    fecha_anulacion = models.DateTimeField(
+        blank=True,
+        null=True,
+        verbose_name='Fecha y hora de anulación'
     )
 
     def __str__(self):
@@ -151,6 +176,30 @@ class VentaFiada(models.Model):
         choices=ESTADO_FIADO,
         default='PEN',
         verbose_name='Estado'
+    )
+    estado_registro = models.CharField(
+        max_length=3,
+        choices=ESTADO_REGISTRO,
+        default='ACT',
+        verbose_name='Estado del registro'
+    )
+    anulada_por = models.ForeignKey(
+        User,
+        on_delete=models.PROTECT,
+        blank=True,
+        null=True,
+        related_name='ventas_fiadas_anuladas',
+        verbose_name='Anulada por'
+    )
+    fecha_anulacion = models.DateTimeField(
+        blank=True,
+        null=True,
+        verbose_name='Fecha y hora de anulación'
+    )
+    motivo_anulacion = models.TextField(
+        blank=True,
+        default='',
+        verbose_name='Motivo de anulación'
     )
     detalle = models.TextField(
         blank=True,

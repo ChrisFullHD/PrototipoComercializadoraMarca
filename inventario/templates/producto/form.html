@@ -13,7 +13,12 @@
 
 {% block content %}
 <section class="inventory-form-card">
-  <h1>{{ page_title }}</h1>
+  <div class="inventory-form-heading">
+    <h1>{{ page_title }}</h1>
+    {% if help_section %}
+      {% include "componentes/inventario_ayuda.html" with help_section=help_section help_titulo=help_titulo %}
+    {% endif %}
+  </div>
   {% if barcode_reader %}
     {% include "componentes/lector_codigo_barras.html" with reader_id="product-barcode-reader" target_input="#id_codigo_barras" action_mode="input" %}
   {% endif %}

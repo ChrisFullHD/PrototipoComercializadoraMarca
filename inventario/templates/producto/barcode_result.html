@@ -9,13 +9,21 @@
     data-product-name="{{ producto.nombre }}"
     data-product-barcode="{{ producto.codigo_barras|default_if_none:'' }}"
     data-category="{{ producto.categoria.nombre }}"
-    data-unit-stock="{{ producto.unidades_stock }}"
-    data-weight-stock="{{ peso_stock }}"
-    data-price="{{ producto.precio_venta_unidad }}"
+    data-unit-stock="{% if producto.tipo_venta == 'UNI' %}{{ producto.stock_total|floatformat:0 }}{% else %}0{% endif %}"
+    data-weight-stock="{{ producto.stock_total }}"
+    data-price="{{ producto.precio_venta_con_iva }}"
+    data-sale-type="{{ producto.tipo_venta }}"
   >
     <strong>{{ producto.nombre }}</strong>
     <span>{{ producto.codigo_barras|default:"Sin código" }} · {{ producto.categoria.nombre }}</span>
-    <span>Stock: {{ producto.unidades_stock }} unidades · {{ peso_stock }} kg en instancias por peso</span>
+    <span>Stock:
+      {% if producto.tipo_venta == 'UNI' %}
+        {{ producto.stock_total|floatformat:0 }}
+      {% else %}
+        {{ producto.stock_total }}
+      {% endif %}
+      · {{ producto.get_tipo_venta_display }} · {{ producto.get_tipo_conservacion_display }}
+    </span>
   </div>
 {% else %}
   <div

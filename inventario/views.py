@@ -1,27 +1,23 @@
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import ProtectedError, Sum
+from django.db.models import ProtectedError
 from django.db.models.deletion import RestrictedError
 from django.http import HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, redirect, render
 
-from usuarios.views import administrador_requerido
+from usuarios.decorators import administrador_requerido
 
-from .barcodes import barcode_lookup_values
+from validators import barcode_lookup_values
 from .forms import (
     CategoriaForm,
-    Instancia_Producto_PesoForm,
-    Instancia_Producto_UnitarioForm,
     LoteForm,
-    Producto_UnitarioForm,
+    ProductoForm,
 )
 from .models import (
     Categoria,
-    Instancia_Producto_Peso,
-    Instancia_Producto_Unitario,
     Lote,
-    Producto_Unitario,
+    Producto,
 )
 
 
@@ -30,27 +26,44 @@ def _render_form(
     form_class,
     page_title,
     cancel_url,
+    template_name,
     instance=None,
     barcode_reader=False,
+    help_section=None,
+    help_titulo=None,
 ):
     form = form_class(
         request.POST or None,
         request.FILES or None,
         instance=instance,
     )
-    if request.method == "POST" and form.is_valid():
-        form.save()
-        messages.success(request, f"{page_title} correctamente.")
-        return redirect(cancel_url)
+    if request.method == "POST":
+        if form.is_valid():
+            form.save()
+            messages.success(request, f"{page_title} correctamente.")
+            return redirect(cancel_url)
+
+        for field_name, errores in form.errors.items():
+            for error in errores:
+                if field_name == "__all__":
+                    messages.error(request, str(error))
+                else:
+                    field = form.fields[field_name]
+                    messages.error(
+                        request,
+                        f"{field.label or field_name}: {error}",
+                    )
 
     return render(
         request,
-        "producto/form.html",
+        template_name,
         {
             "form": form,
             "page_title": page_title,
             "cancel_url": cancel_url,
             "barcode_reader": barcode_reader,
+            "help_section": help_section,
+            "help_titulo": help_titulo,
         },
     )
 
@@ -87,13 +100,11 @@ def _confirm_delete(
 @login_required
 def lista_productos(request):
     context = {
-        "producto_unitario": Producto_Unitario.objects.select_related("categoria").all(),
-        "instancias_producto_unitario": Instancia_Producto_Unitario.objects.select_related(
-            "producto", "lote"
-        ).all(),
-        "instancias_producto_peso": Instancia_Producto_Peso.objects.select_related(
-            "producto", "lote"
-        ).all(),
+        "productos": (
+            Producto.objects.select_related("categoria")
+            .prefetch_related("lotes")
+            .order_by("nombre")
+        ),
     }
     return render(request, "producto/producto_list.html", context)
 
@@ -114,7 +125,7 @@ def buscar_producto_codigo(request):
         )
 
     producto = (
-        Producto_Unitario.objects.filter(codigo_barras__in=lookup_values)
+        Producto.objects.filter(codigo_barras__in=lookup_values)
         .select_related("categoria")
         .first()
     )
@@ -129,10 +140,6 @@ def buscar_producto_codigo(request):
             },
         )
 
-    peso_stock = (
-        producto.instancia_producto_peso.aggregate(total=Sum("cantidad_kg"))["total"]
-        or 0
-    )
     return render(
         request,
         "producto/barcode_result.html",
@@ -141,7 +148,6 @@ def buscar_producto_codigo(request):
             "mensaje": "Producto encontrado.",
             "codigo": codigo,
             "producto": producto,
-            "peso_stock": peso_stock,
         },
     )
 
@@ -151,117 +157,54 @@ def buscar_producto_codigo(request):
 def crear_producto(request):
     return _render_form(
         request,
-        Producto_UnitarioForm,
+        ProductoForm,
         "Agregar un Producto",
         "lista_productos",
+        "producto/producto_form.html",
         barcode_reader=True,
+        help_section="productos",
+        help_titulo="productos",
     )
 
 
 @login_required
 @administrador_requerido
 def editar_producto(request, pk):
-    producto = get_object_or_404(Producto_Unitario, pk=pk)
+    producto = get_object_or_404(Producto, pk=pk)
     return _render_form(
         request,
-        Producto_UnitarioForm,
+        ProductoForm,
         "Modificar datos de un Producto",
         "lista_productos",
+        "producto/producto_form.html",
         instance=producto,
         barcode_reader=True,
+        help_section="productos",
+        help_titulo="productos",
     )
 
 
 @login_required
 @administrador_requerido
-def eliminar_producto(request, pk):
-    producto = get_object_or_404(Producto_Unitario, pk=pk)
-    deleted_instance_count = (
-        producto.instancia_producto_unitario.count()
-        + producto.instancia_producto_peso.count()
-    )
-    return _confirm_delete(
-        request,
-        producto,
-        "lista_productos", 
-        "Producto eliminado",
-        "No se pudo eliminar el producto.",
-        deleted_instance_count,
-    )
+def cambiar_estado_producto(request, pk):
+    producto = get_object_or_404(Producto, pk=pk)
+    if request.method == "POST":
+        nuevo_estado = request.POST.get("estado")
+        if nuevo_estado not in {
+            Producto.EstadoProducto.ACTIVO,
+            Producto.EstadoProducto.INACTIVO,
+        }:
+            messages.error(request, "Selecciona un estado válido.")
+            return redirect("lista_productos")
 
-
-@login_required
-@administrador_requerido
-def crear_instancia_unitaria(request):
-    return _render_form(
-        request,
-        Instancia_Producto_UnitarioForm,
-        "Instancia unitaria agregada",
-        "lista_productos",
-    )
-
-
-@login_required
-@administrador_requerido
-def editar_instancia_unitaria(request, pk):
-    instancia = get_object_or_404(Instancia_Producto_Unitario, pk=pk)
-    return _render_form(
-        request,
-        Instancia_Producto_UnitarioForm,
-        "Instancia unitaria modificada",
-        "lista_productos",
-        instance=instancia,
-    )
-
-
-@login_required
-@administrador_requerido
-def eliminar_instancia_unitaria(request, pk):
-    instancia = get_object_or_404(Instancia_Producto_Unitario, pk=pk)
-    return _confirm_delete(
-        request,
-        instancia,
-        "lista_productos",
-        "Instancia unitaria eliminada",
-        "No se pudo eliminar la instancia unitaria.",
-    )
-
-
-@login_required
-@administrador_requerido
-def crear_instancia_peso(request):
-    return _render_form(
-        request,
-        Instancia_Producto_PesoForm,
-        "Instancia por peso agregada",
-        "lista_productos",
-    )
-
-
-@login_required
-@administrador_requerido
-def editar_instancia_peso(request, pk):
-    instancia = get_object_or_404(Instancia_Producto_Peso, pk=pk)
-    return _render_form(
-        request,
-        Instancia_Producto_PesoForm,
-        "Instancia por peso modificada",
-        "lista_productos",
-        instance=instancia,
-    )
-
-
-@login_required
-@administrador_requerido
-def eliminar_instancia_peso(request, pk):
-    instancia = get_object_or_404(Instancia_Producto_Peso, pk=pk)
-    return _confirm_delete(
-        request,
-        instancia,
-        "lista_productos",
-        "Instancia por peso eliminada",
-        "No se pudo eliminar la instancia por peso.",
-    )
+        producto.estado = nuevo_estado
+        producto.save(update_fields=["estado"])
+        messages.success(
+            request,
+            f'Producto "{producto.nombre}" '
+            f"{'activado' if nuevo_estado == Producto.EstadoProducto.ACTIVO else 'desactivado'}.",
+        )
+    return redirect("lista_productos")
 
 
 @login_required
@@ -278,6 +221,9 @@ def crear_categoria(request):
         CategoriaForm,
         "Categoría agregada",
         "lista_categorias",
+        "categoria/categoria_form.html",
+        help_section="categorias",
+        help_titulo="categorías",
     )
 
 
@@ -290,7 +236,10 @@ def editar_categoria(request, pk):
         CategoriaForm,
         "Categoría modificada",
         "lista_categorias",
+        "categoria/categoria_form.html",
         instance=categoria,
+        help_section="categorias",
+        help_titulo="categorías",
     )
 
 
@@ -309,7 +258,7 @@ def eliminar_categoria(request, pk):
 
 @login_required
 def lista_lotes(request):
-    lotes = Lote.objects.all()
+    lotes = Lote.objects.select_related("producto", "proveedor").all()
     return render(request, "lote/lote_list.html", {"lotes": lotes})
 
 
@@ -321,6 +270,9 @@ def crear_lote(request):
         LoteForm,
         "Lote agregado",
         "lista_lotes",
+        "lote/lote_form.html",
+        help_section="lotes",
+        help_titulo="lotes",
     )
 
 
@@ -333,23 +285,8 @@ def editar_lote(request, pk):
         LoteForm,
         "Lote modificado",
         "lista_lotes",
+        "lote/lote_form.html",
         instance=lote,
-    )
-
-
-@login_required
-@administrador_requerido
-def eliminar_lote(request, pk):
-    lote = get_object_or_404(Lote, pk=pk)
-    deleted_instance_count = (
-        lote.instancia_producto_unitario.count()
-        + lote.instancia_producto_peso.count()
-    )
-    return _confirm_delete(
-        request,
-        lote,
-        "lista_lotes",
-        "Lote eliminado",
-        "No se pudo eliminar el lote.",
-        deleted_instance_count,
+        help_section="lotes",
+        help_titulo="lotes",
     )

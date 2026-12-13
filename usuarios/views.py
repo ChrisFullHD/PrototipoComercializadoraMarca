@@ -1,5 +1,3 @@
-from functools import wraps
-
 from django import forms
 from django.conf import settings
 from django.contrib import messages
@@ -15,7 +13,7 @@ from .forms import (
     CustomUserChangeForm,
     CustomUserCreationForm,
 )
-from .models import Perfil
+from .decorators import administrador_requerido
 
 
 def inicio_sitio(request):
@@ -24,26 +22,11 @@ def inicio_sitio(request):
     return redirect("iniciar_sesion")
 
 
-def administrador_requerido(view_func):
-    @wraps(view_func)
-    def wrapped_view(request, *args, **kwargs):
-        is_admin = request.user.is_superuser or Perfil.objects.filter(
-            user=request.user,
-            rol__nombre="Administrador",
-        ).exists()
-        if not is_admin:
-            messages.error(request, "Solo un administrador puede gestionar usuarios.")
-            return redirect("lista_productos")
-        return view_func(request, *args, **kwargs)
-
-    return wrapped_view
-
-
 def _render_user_form(request, form_class, page_title, instance=None):
     form = form_class(request.POST or None, instance=instance)
     if request.method == "POST" and form.is_valid():
         form.save()
-        messages.success(request, f"OperaciÃ³n '{page_title}' realizada correctamente.")
+        messages.success(request, f"Operación '{page_title}' realizada correctamente.")
         return redirect("lista_usuarios")
 
     return render(
