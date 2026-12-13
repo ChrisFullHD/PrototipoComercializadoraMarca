@@ -87,24 +87,34 @@
             <th scope="col">Producto</th>
             <th scope="col">Tipo</th>
             <th scope="col">Cantidad / Peso</th>
-            <th scope="col">Precio aplicado</th>
+            <th scope="col">Lote de origen</th>
+            <th scope="col">Precio aplicado al vender</th>
             <th scope="col" class="text-end">Subtotal</th>
           </tr>
         </thead>
         <tbody>
           {% for det in venta.detalles.all %}
           <tr>
-            <td><code>{{ det.producto.codigo_barras }}</code></td>
+            <td><code>{{ det.producto.codigo_barras|default:"Sin código" }}</code></td>
             <td class="fw-semibold">{{ det.producto.nombre }}</td>
             <td>{{ det.get_tipo_item_display }}</td>
             <td>
               {% if det.tipo_item == 'PES' %}
                 {{ det.cantidad_kg }} kg
-                {% if det.instancia_peso %}
-                  <span class="text-secondary small">(Lote {{ det.instancia_peso.lote.numero_lote }})</span>
-                {% endif %}
               {% else %}
                 {{ det.cantidad_unidades }} unidad(es)
+              {% endif %}
+            </td>
+            <td>
+              {% if det.lote %}
+                {{ det.lote.numero_lote }}
+                {% if det.lote.fecha_vencimiento %}
+                  <span class="text-secondary small">
+                    (vence {{ det.lote.fecha_vencimiento|date:"d/m/Y" }})
+                  </span>
+                {% endif %}
+              {% else %}
+                <span class="text-secondary">No registrado</span>
               {% endif %}
             </td>
             <td>
@@ -114,7 +124,7 @@
           </tr>
           {% empty %}
           <tr>
-            <td colspan="6" class="ventas-page__empty">
+            <td colspan="7" class="ventas-page__empty">
               Esta venta no tiene productos detallados.
             </td>
           </tr>
