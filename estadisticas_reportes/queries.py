@@ -4,12 +4,12 @@ from decimal import Decimal
 from django.db.models import Q, Sum
 from django.utils import timezone
 
-from inventario.models import Instancia_Producto_Peso, Producto_Unitario
+from inventario.models import Lote, Producto
 from ventas.models import Detalle_Venta, Venta
 
 
 def ventas_por_periodo(params, default_today=True):
-    ventas = Venta.objects.all().order_by('-fecha_hora')
+    ventas = Venta.objects.filter(estado_registro='ACT').order_by('-fecha_hora')
     periodo = 'todos'
     filtro_activo = None
 
@@ -63,13 +63,14 @@ def etiqueta_periodo(periodo, filtro_activo):
 
 
 def productos_vendidos(ventas=None):
-    detalles = Detalle_Venta.objects.all()
+    detalles = Detalle_Venta.objects.filter(venta__estado_registro='ACT')
     if ventas is not None:
         detalles = detalles.filter(venta__in=ventas)
 
     return (
         detalles
         .values(
+            'producto__id',
             'producto__codigo_barras',
             'producto__nombre',
             'producto__categoria__nombre',
@@ -92,26 +93,40 @@ def productos_vendidos(ventas=None):
 
 def productos_con_stock():
     productos = list(
-        Producto_Unitario.objects
+        Producto.objects
         .select_related('categoria')
-        .prefetch_related('instancia_producto_peso')
+        .annotate(
+            stock_aprobado=Sum(
+                'lotes__cantidad_disponible',
+                filter=Q(lotes__estado=Lote.EstadoLote.APROBADO),
+            )
+        )
         .order_by('nombre')
     )
     for producto in productos:
-        producto.stock_kg = sum(
-            (
-                instancia.cantidad_kg
-                for instancia in producto.instancia_producto_peso.all()
-            ),
-            Decimal('0'),
-        )
+        stock = producto.stock_aprobado or Decimal('0')
+        es_unidad = producto.tipo_venta == Producto.TipoVenta.UNIDAD
+        producto.unidades_stock = stock if es_unidad else Decimal('0')
+        producto.stock_kg = stock if not es_unidad else Decimal('0')
+        producto.stock_bajo = es_unidad and stock <= 5
+        if stock <= 0:
+            producto.estado_stock = 'Agotado'
+        elif producto.stock_bajo:
+            producto.estado_stock = 'Stock bajo'
+        else:
+            producto.estado_stock = 'Disponible'
     return productos
 
 
 def resumen_stock(productos):
     return {
         'productos_registrados': len(productos),
-        'unidades_disponibles': sum(producto.unidades_stock for producto in productos),
+        'unidades_disponibles': int(
+            sum(
+                (producto.unidades_stock for producto in productos),
+                Decimal('0'),
+            )
+        ),
         'kilos_disponibles': sum(
             (producto.stock_kg for producto in productos),
             Decimal('0'),
@@ -119,6 +134,6 @@ def resumen_stock(productos):
         'productos_bajo_stock': sum(
             1
             for producto in productos
-            if producto.unidades_stock <= 5 and not producto.stock_kg
+            if producto.stock_bajo
         ),
     }

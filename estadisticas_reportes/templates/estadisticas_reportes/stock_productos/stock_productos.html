@@ -50,7 +50,7 @@
     <div class="stock-panel-heading">
       <div>
         <h2 id="stock-list-title">Inventario disponible</h2>
-        <p>Los niveles bajos muestran cinco unidades o menos.</p>
+        <p>Los niveles bajos muestran cinco unidades o menos; el stock por peso se muestra por separado.</p>
       </div>
 
       <div class="stock-controls">
@@ -83,19 +83,23 @@
           {% for producto in productos %}
           <tr class="stock-row"
               data-search="{{ producto.codigo_barras }} {{ producto.nombre }} {{ producto.categoria }}"
-              data-low-stock="{% if producto.unidades_stock <= 5 %}true{% else %}false{% endif %}">
+              data-low-stock="{{ producto.stock_bajo|yesno:'true,false' }}">
             <td><strong>{{ producto.codigo_barras|default:"-" }}</strong></td>
             <td>{{ producto.nombre|default:"-" }}</td>
             <td>{{ producto.categoria|default:"-" }}</td>
-            <td class="text-center">{{ producto.unidades_stock|default:"0" }}</td>
-            <td class="text-center">{{ producto.stock_kg|default:"0"|floatformat:2 }} kg</td>
             <td class="text-center">
-              {% if producto.unidades_stock == 0 %}
+              {% if producto.tipo_venta == 'UNI' %}{{ producto.unidades_stock|floatformat:0 }}{% else %}-{% endif %}
+            </td>
+            <td class="text-center">
+              {% if producto.tipo_venta == 'PES' %}{{ producto.stock_kg|floatformat:2 }} kg{% else %}-{% endif %}
+            </td>
+            <td class="text-center">
+              {% if producto.estado_stock == 'Agotado' %}
               <span class="stock-badge stock-badge-empty">Agotado</span>
-              {% elif producto.unidades_stock <= 5 %}
+              {% elif producto.estado_stock == 'Stock bajo' %}
               <span class="stock-badge stock-badge-low">Stock bajo</span>
               {% else %}
-              <span class="stock-badge stock-badge-ok">Disponible</span>
+              <span class="stock-badge stock-badge-ok">{{ producto.estado_stock }}</span>
               {% endif %}
             </td>
           </tr>

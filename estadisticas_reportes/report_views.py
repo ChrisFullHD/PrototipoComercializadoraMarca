@@ -54,7 +54,7 @@ def _administrador(request):
 
 def _resumen_ventas(queryset, periodo):
     total = queryset.aggregate(total=Sum('total_venta'))['total'] or 0
-    margen, ganancia, detalles_sin_costo = _calcular_margen_ventas(queryset, total)
+    margen, ganancia = _calcular_margen_ventas(queryset)
     return SimpleNamespace(
         periodo=periodo,
         total_ventas=total,
@@ -62,13 +62,15 @@ def _resumen_ventas(queryset, periodo):
         ganancia_estimada=ganancia,
         margen_ganancia=margen,
         margen_disponible=margen is not None,
-        detalles_sin_costo=detalles_sin_costo,
     )
 
 
 def _panel_export():
     hoy = timezone.localdate()
-    ventas_hoy = Venta.objects.filter(fecha_hora__date=hoy)
+    ventas_hoy = Venta.objects.filter(
+        fecha_hora__date=hoy,
+        estado_registro='ACT',
+    )
     resumen = _resumen_ventas(ventas_hoy, hoy.strftime('%d/%m/%Y'))
     return PanelResumenResource(), [
         SimpleNamespace(
@@ -77,8 +79,6 @@ def _panel_export():
             transacciones=resumen.cantidad_ventas,
             ganancia_estimada=resumen.ganancia_estimada,
             margen_ganancia=resumen.margen_ganancia,
-            margen_disponible=resumen.margen_disponible,
-            detalles_sin_costo=resumen.detalles_sin_costo,
         )
     ]
 
@@ -93,7 +93,7 @@ def _detalle_ventas_export(request):
     detalles = (
         Detalle_Venta.objects
         .filter(venta__in=ventas)
-        .select_related('venta__usuario', 'producto__categoria')
+        .select_related('venta__usuario', 'producto__categoria', 'lote')
         .order_by('venta__fecha_hora', 'venta_id', 'id')
     )
     return DetalleVentaReportResource(), detalles
@@ -171,7 +171,6 @@ def reportes(request):
             'margen_ganancia': resumen.margen_ganancia,
             'ganancia_estimada': resumen.ganancia_estimada,
             'margen_disponible': resumen.margen_disponible,
-            'detalles_sin_costo': resumen.detalles_sin_costo,
         },
     )
 
