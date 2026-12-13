@@ -28,8 +28,20 @@
 
     <dl class="detail-list">
       <div>
+        <dt>Venta</dt>
+        <dd>{% if object.venta_id %}Venta #{{ object.venta_id }}{% else %}-{% endif %}</dd>
+      </div>
+      <div>
         <dt>Producto</dt>
         <dd>{{ object.producto|default:"-" }}</dd>
+      </div>
+      <div>
+        <dt>Cantidad</dt>
+        <dd>{{ object.cantidad }}</dd>
+      </div>
+      <div>
+        <dt>Estado</dt>
+        <dd>{{ object.get_estado_display|default:"-" }}</dd>
       </div>
       <div>
         <dt>Motivo</dt>
@@ -39,11 +51,19 @@
         <dt>Fecha</dt>
         <dd>{{ object.fecha|date:"d/m/Y"|default:"-" }}</dd>
       </div>
+      {% if object.lote_restitucion_id %}
+      <div>
+        <dt>Stock restituido</dt>
+        <dd>{{ object.cantidad_restituida }} unidades en lote {{ object.lote_restitucion.numero_lote }}</dd>
+      </div>
+      {% endif %}
     </dl>
 
     <div class="detail-actions">
       <a class="btn btn-secondary-action" href="{% url 'lista_devoluciones' %}">Volver al listado</a>
+      {% if object.estado == "PEN" %}
       <a class="btn btn-danger-action" href="{% url 'eliminar_devolucion' object.pk %}">Eliminar devolución</a>
+      {% endif %}
     </div>
   </section>
 </section>

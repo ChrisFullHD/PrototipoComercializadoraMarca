@@ -32,6 +32,10 @@
         <dd>{{ object.producto|default:"-" }}</dd>
       </div>
       <div>
+        <dt>Lote dado de baja</dt>
+        <dd>{% if object.lote_id %}{{ object.lote.numero_lote }} — {% if object.lote.estado == "INA" %}Inactivo{% else %}{{ object.lote.get_estado_display }}{% endif %}{% else %}-{% endif %}</dd>
+      </div>
+      <div>
         <dt>Motivo</dt>
         <dd>{{ object.motivo|default:"Sin motivo registrado" }}</dd>
       </div>
