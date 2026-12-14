@@ -34,6 +34,39 @@ class RespaldoPageTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response['Location'], '/')
 
+    def test_employee_is_redirected_from_every_backup_action(self):
+        self.client.force_login(self.employee)
+        requests = (
+            ('get', reverse('lista_respaldos')),
+            ('post', reverse('crear_respaldo')),
+            (
+                'get',
+                reverse(
+                    'descargar_respaldo',
+                    args=['database-backup-20261213-100000-a1b2c3d4.sqlite3'],
+                ),
+            ),
+            ('post', reverse('restaurar_respaldo')),
+        )
+
+        for method, url in requests:
+            with self.subTest(method=method, url=url):
+                response = getattr(self.client, method)(url)
+                self.assertEqual(response.status_code, 302)
+                self.assertEqual(response['Location'], reverse('inicio'))
+
+    def test_user_without_profile_is_redirected_instead_of_getting_404(self):
+        user = User.objects.create_user(
+            username='backup-user-without-profile',
+            password='test-pass',
+        )
+        self.client.force_login(user)
+
+        response = self.client.get(reverse('lista_respaldos'))
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response['Location'], reverse('inicio'))
+
     def test_restore_form_rejects_csv_files(self):
         archivo = SimpleUploadedFile(
             'export.csv',

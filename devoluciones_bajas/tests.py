@@ -191,3 +191,29 @@ class DevolucionesBajasTests(TestCase):
         self.assertEqual(self.lote.estado, "INA")
         self.assertEqual(baja.lote, self.lote)
         self.assertEqual(baja.producto, self.producto)
+
+    def test_usuario_normal_se_redirige_sin_errores_en_todas_las_vistas(self):
+        empleado = User.objects.create_user(
+            username="empleado",
+            password="test-password",
+        )
+        rol_empleado, _ = Rol.objects.get_or_create(nombre="Empleado")
+        Perfil.objects.create(user=empleado, rol=rol_empleado)
+        self.client.force_login(empleado)
+
+        routes = (
+            ("lista_devoluciones", ()),
+            ("lista_bajas", ()),
+            ("crear_devolucion", ()),
+            ("crear_baja", ()),
+            ("aceptar_devolucion", (999999,)),
+            ("detalle_devolucion", (999999,)),
+            ("detalle_baja", (999999,)),
+            ("eliminar_devolucion", (999999,)),
+            ("eliminar_baja", (999999,)),
+        )
+        for route_name, args in routes:
+            with self.subTest(route=route_name):
+                response = self.client.get(reverse(route_name, args=args))
+                self.assertEqual(response.status_code, 302)
+                self.assertEqual(response["Location"], reverse("inicio"))

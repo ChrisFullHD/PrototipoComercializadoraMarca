@@ -1,14 +1,13 @@
 from types import SimpleNamespace
 
-from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db.models import Sum
 from django.http import HttpResponse, HttpResponseBadRequest, HttpResponseNotAllowed
-from django.shortcuts import get_object_or_404, redirect, render
+from django.shortcuts import render
 from django.utils import timezone
 from import_export.formats.base_formats import CSV, XLSX
 
-from usuarios.models import Perfil
+from usuarios.decorators import administrador_requerido
 from ventas.models import Detalle_Venta, Venta
 from .queries import (
     etiqueta_periodo,
@@ -42,14 +41,6 @@ FORMATOS = {
     'csv': CSV,
     'xlsx': XLSX,
 }
-
-
-def _administrador(request):
-    perfil = get_object_or_404(Perfil, user=request.user)
-    if perfil.rol.nombre != 'Administrador':
-        messages.error(request, 'No tienes permisos para acceder a esta página.')
-        return False
-    return True
 
 
 def _resumen_ventas(queryset, periodo):
@@ -145,10 +136,8 @@ EXPORTADORES = {
 
 
 @login_required
+@administrador_requerido(redirect_to='inicio')
 def reportes(request):
-    if not _administrador(request):
-        return redirect('inicio')
-
     ventas, periodo, filtro_activo = ventas_por_periodo(
         request.GET,
         default_today=True,
@@ -176,9 +165,8 @@ def reportes(request):
 
 
 @login_required
+@administrador_requerido(redirect_to='inicio')
 def exportar_reporte(request):
-    if not _administrador(request):
-        return redirect('inicio')
     if request.method != 'GET':
         return HttpResponseNotAllowed(['GET'])
 
