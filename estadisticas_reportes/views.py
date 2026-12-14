@@ -1,13 +1,12 @@
 from django.db.models import Sum
-from django.shortcuts import render, redirect, get_object_or_404
-from django.contrib import messages
+from django.shortcuts import render
 from django.contrib.auth.decorators import login_required
 from django.utils import timezone
 from decimal import Decimal, ROUND_HALF_UP
 
 from inventario.models import Producto
 from ventas.models import Venta, Detalle_Venta
-from usuarios.models import Perfil
+from usuarios.decorators import administrador_requerido
 from .queries import (
     productos_con_stock,
     productos_vendidos,
@@ -57,12 +56,8 @@ def _calcular_margen_ventas(ventas):
 
 
 @login_required
+@administrador_requerido(redirect_to='inicio')
 def panel_estadisticas(request):
-    perfil = get_object_or_404(Perfil, user=request.user)
-    if perfil.rol.nombre != 'Administrador':
-        messages.error(request, 'No tienes permisos para acceder a esta página.')
-        return redirect('')
-
     hoy = timezone.localdate()
 
     ventas_hoy = Venta.objects.filter(
@@ -113,12 +108,8 @@ def panel_estadisticas(request):
 
 
 @login_required
+@administrador_requerido(redirect_to='inicio')
 def ventas_totales(request):
-    perfil = get_object_or_404(Perfil, user=request.user)
-    if perfil.rol.nombre != 'Administrador':
-        messages.error(request, 'No tienes permisos para acceder a esta página.')
-        return redirect('')
-
     ventas, periodo, filtro_activo = ventas_por_periodo(request.GET)
 
     total_ventas = ventas.aggregate(total=Sum('total_venta'))['total'] or 0
@@ -141,12 +132,8 @@ def ventas_totales(request):
 
 
 @login_required
+@administrador_requerido(redirect_to='inicio')
 def productos_mayor_rotacion(request):
-    perfil = get_object_or_404(Perfil, user=request.user)
-    if perfil.rol.nombre != 'Administrador':
-        messages.error(request, 'No tienes permisos para acceder a esta página.')
-        return redirect('')
-
     productos = productos_vendidos(
         Venta.objects.filter(estado_registro='ACT')
     )
@@ -159,12 +146,8 @@ def productos_mayor_rotacion(request):
 
 
 @login_required
+@administrador_requerido(redirect_to='inicio')
 def stock_productos(request):
-    perfil = get_object_or_404(Perfil, user=request.user)
-    if perfil.rol.nombre != 'Administrador':
-        messages.error(request, 'No tienes permisos para acceder a esta página.')
-        return redirect('')
-
     productos = productos_con_stock()
     resumen = resumen_stock(productos)
 

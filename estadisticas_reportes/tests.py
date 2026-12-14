@@ -77,6 +77,23 @@ class ReportesTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response['Location'], reverse('inicio'))
 
+    def test_employee_is_redirected_from_all_administrative_statistics(self):
+        self.client.force_login(self.employee)
+        route_names = (
+            'panel_estadisticas',
+            'ventas_totales',
+            'productos_mayor_rotacion',
+            'stock_productos',
+            'reportes_estadisticas',
+            'exportar_reporte',
+        )
+
+        for route_name in route_names:
+            with self.subTest(route=route_name):
+                response = self.client.get(reverse(route_name))
+                self.assertEqual(response.status_code, 302)
+                self.assertEqual(response['Location'], reverse('inicio'))
+
     def test_sales_statistics_exclude_annulled_sales(self):
         Venta.objects.create(
             usuario=self.admin,
