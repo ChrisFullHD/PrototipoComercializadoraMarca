@@ -41,6 +41,10 @@ class Venta(models.Model):
         validators=[MinValueValidator(0)],
         verbose_name='Total de la venta'
     )
+    ajuste_redondeo = models.SmallIntegerField(
+        default=0,
+        verbose_name='Ajuste por redondeo en efectivo'
+    )
     estado_registro = models.CharField(
         max_length=3,
         choices=ESTADO_REGISTRO,
