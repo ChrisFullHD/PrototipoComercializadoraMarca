@@ -1,5 +1,6 @@
 from decimal import Decimal, InvalidOperation, ROUND_DOWN, ROUND_HALF_UP
 from django.core.exceptions import ValidationError
+from django.core.paginator import Paginator
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
@@ -298,11 +299,14 @@ def lista_ventas(request):
             | Q(detalles__producto__codigo_barras__icontains=q)
         ).distinct()
 
+    page_obj = Paginator(ventas, 20).get_page(request.GET.get('page'))
+
     return render(
         request,
         'ventas/venta_list.html',
         {
-            'ventas': ventas,
+            'ventas': page_obj,
+            'page_obj': page_obj,
             'q': q,
         },
     )
