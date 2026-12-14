@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load static %}
+{% load static l10n %}
 
 {% block title %}Registrar venta | Comercializadora Marca{% endblock %}
 
@@ -191,7 +191,7 @@
                       name="cantidad_kg"
                       class="form-control form-control-sm input-cantidad-kg"
                       min="0"
-                      max="{{ prod.stock_disponible }}"
+                      max="{{ prod.stock_disponible|unlocalize }}"
                       step="0.0001"
                       value="{{ prod.cantidad_seleccionada|default:'0' }}"
                       aria-label="Peso en kg para {{ prod.nombre }}"
@@ -323,9 +323,21 @@
 
           <hr>
 
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <span>Total de productos</span>
+            <strong id="totalProductosDisplay">$0</strong>
+          </div>
+          <div
+            id="ajusteRedondeoRow"
+            class="justify-content-between align-items-center mb-2 text-secondary"
+            hidden
+          >
+            <span>Redondeo por pago en efectivo</span>
+            <strong id="ajusteRedondeoDisplay">$0</strong>
+          </div>
           <div class="d-flex justify-content-between align-items-center mb-4">
             <span class="fs-5 fw-semibold">Total a pagar</span>
-            <strong class="fs-4" id="totalVentaDisplay">$0</strong>
+            <strong class="fs-4" id="totalVentaDisplay" aria-live="polite">$0</strong>
           </div>
 
           <div class="d-grid gap-2">
@@ -356,6 +368,9 @@
     const accionesLector = document.querySelectorAll('[data-accion-lector]');
     const filasUnidad = document.querySelectorAll('.fila-unidad');
     const filasPeso = document.querySelectorAll('.fila-peso');
+    const totalProductosDisplay = document.getElementById('totalProductosDisplay');
+    const ajusteRedondeoRow = document.getElementById('ajusteRedondeoRow');
+    const ajusteRedondeoDisplay = document.getElementById('ajusteRedondeoDisplay');
     const totalDisplay = document.getElementById('totalVentaDisplay');
     const resumenProductos = document.getElementById('resumenProductos');
     const medioPagoSelect = document.getElementById('id_medio_pago');
@@ -364,6 +379,11 @@
 
     function formatCLP(valor) {
       return '$' + Math.round(valor).toLocaleString('es-CL');
+    }
+
+    function calcularAjusteEfectivo(total) {
+      const resto = total % 10;
+      return resto <= 5 ? -resto : 10 - resto;
     }
 
     function agregarProductoAlResumen(nombre, subtotal, control, detalle) {
@@ -466,7 +486,7 @@
         const precio = parseFloat(fila.dataset.precio || '0');
         const inputCant = fila.querySelector('.input-cantidad-unidad');
         const cant = parseFloat(inputCant.value || '0');
-        const subtotal = cant > 0 ? precio * cant : 0;
+        const subtotal = cant > 0 ? Math.round(precio * cant) : 0;
         fila.querySelector('.subtotal-unidad').textContent = formatCLP(subtotal);
         total += subtotal;
 
@@ -488,7 +508,7 @@
         const precioKg = parseFloat(fila.dataset.precioKg || '0');
         const inputKg = fila.querySelector('.input-cantidad-kg');
         const kg = parseFloat((inputKg.value || '0').replace(',', '.'));
-        const subtotal = kg > 0 ? precioKg * kg : 0;
+        const subtotal = kg > 0 ? Math.round(precioKg * kg) : 0;
         fila.querySelector('.subtotal-peso').textContent = formatCLP(subtotal);
         total += subtotal;
 
@@ -514,7 +534,17 @@
         resumenProductos.appendChild(vacio);
       }
 
-      totalDisplay.textContent = formatCLP(total);
+      const esEfectivo = medioPagoSelect && medioPagoSelect.value === 'EFE';
+      const ajuste = esEfectivo ? calcularAjusteEfectivo(total) : 0;
+      totalProductosDisplay.textContent = formatCLP(total);
+      ajusteRedondeoRow.hidden = !esEfectivo;
+      ajusteRedondeoRow.classList.toggle('d-flex', Boolean(esEfectivo));
+      ajusteRedondeoDisplay.textContent = ajuste < 0
+        ? `-${formatCLP(-ajuste)}`
+        : ajuste > 0
+          ? `+${formatCLP(ajuste)}`
+          : formatCLP(0);
+      totalDisplay.textContent = formatCLP(total + ajuste);
     }
 
     function buscarInputCantidadResumen(item) {
@@ -814,7 +844,10 @@
     });
 
     if (medioPagoSelect) {
-      medioPagoSelect.addEventListener('change', toggleBloqueFiado);
+      medioPagoSelect.addEventListener('change', function () {
+        toggleBloqueFiado();
+        recalcularTotales(false);
+      });
     }
 
     recalcularTotales();
