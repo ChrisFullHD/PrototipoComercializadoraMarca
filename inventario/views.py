@@ -1,11 +1,13 @@
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db import transaction
 from django.db.models import ProtectedError
 from django.db.models.deletion import RestrictedError
 from django.http import HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, redirect, render
 
+from notificaciones.services import sincronizar_stock_producto
 from usuarios.decorators import administrador_requerido
 
 from validators import barcode_lookup_values
@@ -32,6 +34,16 @@ def _render_form(
     help_section=None,
     help_titulo=None,
 ):
+    tipo_venta_anterior = (
+        instance.tipo_venta
+        if isinstance(instance, Producto) and instance.pk
+        else None
+    )
+    producto_anterior_id = (
+        instance.producto_id
+        if isinstance(instance, Lote) and instance.pk
+        else None
+    )
     form = form_class(
         request.POST or None,
         request.FILES or None,
@@ -39,7 +51,22 @@ def _render_form(
     )
     if request.method == "POST":
         if form.is_valid():
-            form.save()
+            with transaction.atomic():
+                obj = form.save()
+                if isinstance(obj, Lote):
+                    # Notificaciones: sincroniza el stock al guardar o mover un lote
+                    producto_ids = {obj.producto_id}
+                    if producto_anterior_id is not None:
+                        producto_ids.add(producto_anterior_id)
+                    for producto in Producto.objects.filter(pk__in=producto_ids):
+                        sincronizar_stock_producto(producto)
+                elif (
+                    isinstance(obj, Producto)
+                    and tipo_venta_anterior is not None
+                    and tipo_venta_anterior != obj.tipo_venta
+                ):
+                    # Notificaciones: actualiza el aviso si cambia el tipo de venta.
+                    sincronizar_stock_producto(obj)
             messages.success(request, f"{page_title} correctamente.")
             return redirect(cancel_url)
 
