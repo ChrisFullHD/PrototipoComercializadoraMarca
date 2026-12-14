@@ -298,16 +298,12 @@ def lista_ventas(request):
             | Q(detalles__producto__codigo_barras__icontains=q)
         ).distinct()
 
-    total_recaudado = ventas.filter(estado_registro='ACT').aggregate(
-        total=Sum('total_venta')
-    )['total'] or 0
     return render(
         request,
         'ventas/venta_list.html',
         {
             'ventas': ventas,
             'q': q,
-            'total_recaudado': total_recaudado,
         },
     )
 

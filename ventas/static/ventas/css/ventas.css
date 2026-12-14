@@ -132,6 +132,17 @@
   overflow-x: auto;
 }
 
+.ventas-page__product-table-wrap {
+  max-height: 20rem;
+  overflow-y: auto;
+}
+
+.ventas-page__product-table-wrap thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
 .ventas-page .table thead th {
   background-color: var(--trigo-suave);
   color: var(--trigo-texto);
