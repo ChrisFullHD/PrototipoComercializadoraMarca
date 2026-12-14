@@ -2,7 +2,7 @@ from decimal import Decimal, ROUND_HALF_UP
 
 from import_export import fields, resources
 
-from inventario.models import Producto_Unitario
+from inventario.models import Producto
 from ventas.models import Detalle_Venta, Venta
 
 
@@ -40,6 +40,7 @@ class DetalleVentaReportResource(resources.ModelResource):
     fecha_hora = fields.Field(attribute='venta__fecha_hora', column_name='Fecha y hora')
     usuario = fields.Field(attribute='venta__usuario__username', column_name='Usuario')
     medio_pago = fields.Field(column_name='Medio de pago')
+    lote = fields.Field(attribute='lote__numero_lote', column_name='Lote')
     codigo_producto = fields.Field(
         attribute='producto__codigo_barras',
         column_name='Código de producto',
@@ -62,6 +63,7 @@ class DetalleVentaReportResource(resources.ModelResource):
             'fecha_hora',
             'usuario',
             'medio_pago',
+            'lote',
             'codigo_producto',
             'producto',
             'categoria',
@@ -126,30 +128,43 @@ class ProductosMasVendidosResource(resources.Resource):
 
 class StockProductoResource(resources.ModelResource):
     categoria = fields.Field(attribute='categoria__nombre', column_name='Categoría')
+    modalidad = fields.Field(column_name='Modalidad de venta')
+    unidades_stock = fields.Field(column_name='Unidades disponibles')
     stock_kg = fields.Field(column_name='Stock por peso (kg)')
-    estado = fields.Field(column_name='Estado')
+    estado = fields.Field(column_name='Estado del stock')
 
     class Meta:
-        model = Producto_Unitario
+        model = Producto
         fields = (
             'codigo_barras',
             'nombre',
             'categoria',
+            'modalidad',
             'unidades_stock',
             'stock_kg',
             'estado',
         )
-        export_order = fields
+        export_order = (
+            'codigo_barras',
+            'nombre',
+            'categoria',
+            'modalidad',
+            'unidades_stock',
+            'stock_kg',
+            'estado',
+        )
 
     def dehydrate_stock_kg(self, producto):
         return producto.stock_kg
 
+    def dehydrate_unidades_stock(self, producto):
+        return producto.unidades_stock
+
+    def dehydrate_modalidad(self, producto):
+        return producto.get_tipo_venta_display()
+
     def dehydrate_estado(self, producto):
-        if producto.unidades_stock == 0:
-            return 'Agotado'
-        if producto.unidades_stock <= 5:
-            return 'Stock bajo'
-        return 'Disponible'
+        return producto.estado_stock
 
 
 class StockResumenResource(resources.Resource):

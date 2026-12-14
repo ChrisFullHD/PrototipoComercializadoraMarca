@@ -4,6 +4,7 @@ urlpatterns = [
     #devoluciones
     path('devoluciones/', views.lista_devoluciones, name='lista_devoluciones'),
     path('devoluciones/crear/', views.crear_devolucion, name='crear_devolucion'),
+    path('devoluciones/<int:pk>/aceptar/', views.aceptar_devolucion, name='aceptar_devolucion'),
     path('devoluciones/<int:pk>/', views.detalle_devolucion, name='detalle_devolucion'),
     path('devoluciones/<int:pk>/eliminar/', views.eliminar_devolucion, name='eliminar_devolucion'),
     #bajas

@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% load static %}
+
+{# Notificaciones: vista principal adaptada al modelo de stock actual. #}
+{% block title %}Notificaciones | Comercializadora Marca{% endblock %}
+
+{% block extra_css %}
+  <link rel="stylesheet" href="{% static 'css/notificaciones.css' %}" />
+{% endblock %}
+
+{% block content %}
+  <section class="notification-page">
+    <header class="notification-heading">
+      <div>
+        <p class="notification-eyebrow">Centro de alertas</p>
+        <h1>Notificaciones</h1>
+        <p>Revisa los avisos de stock bajo y consulta los productos asociados.</p>
+      </div>
+      {% if notificaciones_no_leidas %}
+        <form method="post" action="{% url 'marcar_notificaciones_leidas' %}">
+          {% csrf_token %}
+          <button class="btn btn-outline-secondary" type="submit">
+            <i class="bi bi-check2-all" aria-hidden="true"></i>
+            Marcar todas como leídas
+          </button>
+        </form>
+      {% endif %}
+    </header>
+
+    <div class="notification-summary">
+      <span>{{ notificaciones|length }} aviso{{ notificaciones|length|pluralize:"s" }}</span>
+      <span>{{ notificaciones_no_leidas }} sin leer</span>
+    </div>
+
+    {% if notificaciones %}
+      <div class="notification-list" aria-label="Listado de notificaciones">
+        {% for notificacion in notificaciones %}
+          <article class="notification-card{% if notificacion.leida %} is-read{% endif %}">
+            <span class="notification-icon" aria-hidden="true">
+              <i class="bi bi-exclamation-triangle"></i>
+            </span>
+            <div class="notification-main">
+              <div class="notification-title-row">
+                <h2>Stock bajo: {{ notificacion.nombre_producto }}</h2>
+                <span class="notification-state{% if notificacion.leida %} is-read{% endif %}">
+                  {% if notificacion.leida %}Leída{% else %}Sin leer{% endif %}
+                </span>
+              </div>
+              <p>
+                {{ notificacion.stock_al_generarse|floatformat:"-4" }}
+                {% if notificacion.tipo_stock == "PES" %}kg{% else %}unidades{% endif %}
+                disponibles al generarse el aviso.
+              </p>
+              <small>
+                {{ notificacion.fecha_hora|date:"d/m/Y" }} a las {{ notificacion.fecha_hora|time:"H:i" }}
+                {% if notificacion.resuelta_en %}<span>· Stock recuperado</span>{% endif %}
+              </small>
+            </div>
+            <div class="notification-actions">
+              <a
+                class="btn btn-outline-secondary"
+                href="{% url 'detalle_notificacion' notificacion.pk %}"
+              >
+                <i class="bi bi-eye" aria-hidden="true"></i>
+                Detalles
+              </a>
+              {% if es_administrador %}
+                <a
+                  class="btn btn-outline-danger"
+                  href="{% url 'descartar_notificacion' notificacion.pk %}"
+                >
+                  <i class="bi bi-archive" aria-hidden="true"></i>
+                  Descartar
+                </a>
+              {% endif %}
+            </div>
+          </article>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="notification-empty">
+        <i class="bi bi-bell-slash" aria-hidden="true"></i>
+        <h2>No hay notificaciones</h2>
+        <p>Cuando se detecte stock bajo, el aviso aparecerá aquí.</p>
+      </div>
+    {% endif %}
+  </section>
+{% endblock %}

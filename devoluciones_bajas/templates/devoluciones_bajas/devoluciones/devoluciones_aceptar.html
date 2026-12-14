@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Aceptar devolución | Comercializadora Marca{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'devoluciones_bajas/css/devolucion.css' %}">
+{% endblock %}
+
+{% block content %}
+<section class="inventory-records" aria-labelledby="devolucion-accept-title">
+  <header class="records-heading compact-heading">
+    <div>
+      <p class="module-label">Devoluciones de productos</p>
+      <h1 id="devolucion-accept-title">Aceptar devolución</h1>
+      <p>
+        Venta #{{ object.venta_id }} · {{ object.producto }} ·
+        {{ object.cantidad }} unidades. Al aceptar se descontarán
+        ${{ object.detalle_venta.precio_unitario|floatformat:0 }} por unidad
+        del total de la venta.
+      </p>
+    </div>
+  </header>
+
+  <section class="form-panel">
+    <form method="post">
+      {% csrf_token %}
+      {{ form.non_field_errors }}
+
+      <div class="inventory-form-field form-check">
+        {{ form.restituir_stock }}
+        {{ form.restituir_stock.label_tag }}
+        {% if form.restituir_stock.errors %}
+        <div class="text-danger">{{ form.restituir_stock.errors }}</div>
+        {% endif %}
+      </div>
+
+      <div class="inventory-form-field" id="restitucion-fields">
+        {{ form.lote.label_tag }}
+        {{ form.lote }}
+        {% if form.lote.errors %}
+        <div class="text-danger">{{ form.lote.errors }}</div>
+        {% endif %}
+      </div>
+      <div class="inventory-form-field" id="cantidad-restitucion-field">
+        {{ form.cantidad.label_tag }}
+        {{ form.cantidad }}
+        {% if form.cantidad.errors %}
+        <div class="text-danger">{{ form.cantidad.errors }}</div>
+        {% endif %}
+        <small class="text-muted">
+          Máximo {{ object.cantidad }} unidades y sin superar la cantidad inicial del lote.
+        </small>
+      </div>
+
+      <div class="detail-actions">
+        <a class="btn btn-secondary-action" href="{% url 'lista_devoluciones' %}">Cancelar</a>
+        <button class="btn btn-primary-action" type="submit">Confirmar aceptación</button>
+      </div>
+    </form>
+  </section>
+</section>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  (function () {
+    const restituir = document.querySelector("#id_restituir_stock");
+    const lote = document.querySelector("#restitucion-fields");
+    const cantidad = document.querySelector("#cantidad-restitucion-field");
+    if (!restituir || !lote || !cantidad) return;
+
+    function actualizarCampos() {
+      lote.hidden = !restituir.checked;
+      cantidad.hidden = !restituir.checked;
+      document.querySelector("#id_lote").required = restituir.checked;
+      document.querySelector("#id_cantidad").required = restituir.checked;
+    }
+
+    restituir.addEventListener("change", actualizarCampos);
+    actualizarCampos();
+  })();
+</script>
+{% endblock %}
