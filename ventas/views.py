@@ -1,5 +1,6 @@
 from decimal import Decimal, InvalidOperation, ROUND_DOWN, ROUND_HALF_UP
 from django.core.exceptions import ValidationError
+from django.core.paginator import Paginator
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
@@ -24,6 +25,16 @@ class _DatosVentaInvalidos(Exception):
 def _calcular_saldo_fiado(venta_fiada):
     saldo = int(venta_fiada.monto_fiado) - int(venta_fiada.abono_inicial)
     return saldo if saldo > 0 else 0
+
+
+def _calcular_ajuste_redondeo(total, medio_pago):
+    if medio_pago != 'EFE':
+        return 0
+
+    resto = total % 10
+    if resto <= 5:
+        return -resto
+    return 10 - resto
 
 
 def _restaurar_stock_venta(venta, perfil):
@@ -288,16 +299,15 @@ def lista_ventas(request):
             | Q(detalles__producto__codigo_barras__icontains=q)
         ).distinct()
 
-    total_recaudado = ventas.filter(estado_registro='ACT').aggregate(
-        total=Sum('total_venta')
-    )['total'] or 0
+    page_obj = Paginator(ventas, 20).get_page(request.GET.get('page'))
+
     return render(
         request,
         'ventas/venta_list.html',
         {
-            'ventas': ventas,
+            'ventas': page_obj,
+            'page_obj': page_obj,
             'q': q,
-            'total_recaudado': total_recaudado,
         },
     )
 
@@ -424,7 +434,11 @@ def registrar_venta(request):
                 )
 
             venta.total_venta = total_venta
-            venta.save(update_fields=['total_venta'])
+            venta.ajuste_redondeo = _calcular_ajuste_redondeo(
+                total_venta,
+                medio_pago,
+            )
+            venta.save(update_fields=['total_venta', 'ajuste_redondeo'])
 
             if es_fiado:
                 if total_venta < 1:
@@ -462,7 +476,10 @@ def registrar_venta(request):
 
     messages.success(
         request,
-        f'Venta #{venta.id} registrada correctamente por ${venta.total_venta}.',
+        f'Venta #{venta.id} registrada correctamente. '
+        f'Total productos: ${venta.total_venta}; '
+        f'ajuste: ${venta.ajuste_redondeo}; '
+        f'total a cobrar: ${venta.total_venta + venta.ajuste_redondeo}.',
     )
     return redirect('detalle_venta', pk=venta.id)
 
