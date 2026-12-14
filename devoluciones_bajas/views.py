@@ -13,32 +13,20 @@ from django.contrib.auth.decorators import login_required
 # Create your views here.
 
 @login_required
+@administrador_requerido(redirect_to='inicio')
 def lista_devoluciones(request):
-    perfil = get_object_or_404(Perfil, user = request.user)
-    if perfil.rol.nombre != 'Administrador':
-        messages.error(request, 'No tienes permisos para acceder a esta página.')
-        return redirect('')
-    
     devolucion = Devolucion.objects.all().order_by('-pk')
     return render(request, 'devoluciones_bajas/devoluciones/devoluciones_list.html', {'object_list': devolucion})
 
 @login_required
+@administrador_requerido(redirect_to='inicio')
 def lista_bajas(request):
-    perfil = get_object_or_404(Perfil, user = request.user)
-    if perfil.rol.nombre != 'Administrador':
-        messages.error(request, 'No tienes permisos para acceder a esta página.')
-        return redirect()
-    
     baja = Baja.objects.all().order_by('-pk')
     return render(request, 'devoluciones_bajas/bajas/bajas_list.html', {'object_list': baja})
 
 @login_required
+@administrador_requerido(redirect_to='inicio')
 def crear_devolucion(request):
-    perfil = get_object_or_404(Perfil, user = request.user)
-    if perfil.rol.nombre != 'Administrador':
-        messages.error(request, 'No tienes permisos para acceder a esta página.')
-        return redirect()
-    
     form = DevolucionForms(request.POST or None, request.FILES or None)
     if request.method == 'POST':
         if form.is_valid():
@@ -99,12 +87,8 @@ def crear_devolucion(request):
     return render(request, 'devoluciones_bajas/devoluciones/devoluciones_form.html', {'form': form, 'accion': 'Crear'})
 
 @login_required
+@administrador_requerido(redirect_to='inicio')
 def crear_baja(request):
-    perfil = get_object_or_404(Perfil, user = request.user)
-    if perfil.rol.nombre != 'Administrador':
-        messages.error(request, 'No tienes permisos para acceder a esta página.')
-        return redirect()
-    
     form = BajaForms(request.POST or None, request.FILES or None)
     if request.method == 'POST':
         if form.is_valid():
@@ -154,7 +138,7 @@ def crear_baja(request):
 
 
 @login_required
-@administrador_requerido(redirect_to='lista_devoluciones')
+@administrador_requerido(redirect_to='inicio')
 def aceptar_devolucion(request, pk):
     devolucion = get_object_or_404(
         Devolucion.objects.select_related('detalle_venta', 'producto', 'venta'),
@@ -287,32 +271,20 @@ def aceptar_devolucion(request, pk):
     )
 
 @login_required
+@administrador_requerido(redirect_to='inicio')
 def detalle_devolucion(request, pk):
-    perfil = get_object_or_404(Perfil, user = request.user)
-    if perfil.rol.nombre != 'Administrador':
-        messages.error(request, 'No tienes permisos para acceder a esta página.')
-        return redirect()
-    
     devolucion = get_object_or_404(Devolucion,pk=pk)
     return render(request, 'devoluciones_bajas/devoluciones/devoluciones_detail.html', {'object': devolucion})
 
 @login_required
+@administrador_requerido(redirect_to='inicio')
 def detalle_baja(request, pk):
-    perfil = get_object_or_404(Perfil, user = request.user)
-    if perfil.rol.nombre != 'Administrador':
-        messages.error(request, 'No tienes permisos para acceder a esta página.')
-        return redirect()
-    
     baja = get_object_or_404(Baja, pk=pk)
     return render(request, 'devoluciones_bajas/bajas/bajas_detail.html', {'object': baja})
 
 @login_required 
+@administrador_requerido(redirect_to='inicio')
 def eliminar_devolucion(request, pk):
-    perfil = get_object_or_404(Perfil, user = request.user)
-    if perfil.rol.nombre != 'Administrador':
-        messages.error(request, 'No tienes permisos para acceder a esta página.')
-        return redirect()
-    
     devolucion = get_object_or_404(Devolucion, pk=pk)
 
     if devolucion.estado == Devolucion.EstadoDevolucion.ACEPTADA:
@@ -333,12 +305,8 @@ def eliminar_devolucion(request, pk):
     return render(request, 'devoluciones_bajas/devoluciones/devoluciones_delete.html', {'object': devolucion})
 
 @login_required
+@administrador_requerido(redirect_to='inicio')
 def eliminar_baja(request,pk):
-    perfil = get_object_or_404(Perfil, user = request.user)
-    if perfil.rol.nombre != 'Administrador':
-        messages.error(request, 'No tienes permisos para acceder a esta página.')
-        return redirect()
-    
     baja = get_object_or_404(Baja, pk=pk)
 
     if request.method == 'POST':
