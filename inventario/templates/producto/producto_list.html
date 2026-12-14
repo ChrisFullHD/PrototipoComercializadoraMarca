@@ -38,9 +38,25 @@
           <h2 id="productos-heading">Productos</h2>
           <p>Catálogo de productos, modalidades de venta y stock total</p>
         </div>
-        <a class="inventory-add-button" href="{% url 'producto_crear' %}">
-          <i class="bi bi-plus-lg" aria-hidden="true"></i> Agregar producto
-        </a>
+        <div class="inventory-section-actions">
+          <form method="get" class="inventory-search" role="search">
+            <label class="visually-hidden" for="productos-search">Buscar producto</label>
+            <input
+              class="form-control"
+              id="productos-search"
+              type="search"
+              name="q"
+              value="{{ q }}"
+              placeholder="Buscar por nombre, código o categoría..."
+            />
+            <button class="inventory-search-button" type="submit" aria-label="Buscar">
+              <i class="bi bi-search" aria-hidden="true"></i>
+            </button>
+          </form>
+          <a class="inventory-add-button" href="{% url 'producto_crear' %}">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i> Agregar producto
+          </a>
+        </div>
       </div>
       <div class="inventory-table-wrap">
         <table class="inventory-table">
@@ -120,11 +136,52 @@
                 </td>
               </tr>
             {% empty %}
-              <tr><td class="inventory-empty" colspan="12">Todavía no hay productos registrados.</td></tr>
+              <tr>
+                <td class="inventory-empty" colspan="12">
+                  {% if q %}
+                    No se encontraron productos que coincidan con la búsqueda.
+                  {% else %}
+                    Todavía no hay productos registrados.
+                  {% endif %}
+                </td>
+              </tr>
             {% endfor %}
           </tbody>
         </table>
       </div>
+      {% if page_obj.paginator.num_pages > 1 %}
+        <nav class="inventory-pagination" aria-label="Paginación del listado de productos">
+          <ul class="pagination justify-content-center mb-0">
+            <li class="page-item{% if not page_obj.has_previous %} disabled{% endif %}">
+              {% if page_obj.has_previous %}
+                <a
+                  class="page-link"
+                  href="?{% if q %}q={{ q|urlencode }}&amp;{% endif %}page={{ page_obj.previous_page_number }}"
+                  aria-label="Página anterior"
+                >Anterior</a>
+              {% else %}
+                <span class="page-link">Anterior</span>
+              {% endif %}
+            </li>
+            <li class="page-item disabled" aria-current="page">
+              <span class="page-link">
+                Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}
+              </span>
+            </li>
+            <li class="page-item{% if not page_obj.has_next %} disabled{% endif %}">
+              {% if page_obj.has_next %}
+                <a
+                  class="page-link"
+                  href="?{% if q %}q={{ q|urlencode }}&amp;{% endif %}page={{ page_obj.next_page_number }}"
+                  aria-label="Página siguiente"
+                >Siguiente</a>
+              {% else %}
+                <span class="page-link">Siguiente</span>
+              {% endif %}
+            </li>
+          </ul>
+        </nav>
+      {% endif %}
     </section>
   {% else %}
     <p>Inicia sesión para consultar el inventario.</p>

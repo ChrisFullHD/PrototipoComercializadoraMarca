@@ -2,7 +2,8 @@ from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
-from django.db.models import ProtectedError
+from django.core.paginator import Paginator
+from django.db.models import ProtectedError, Q
 from django.db.models.deletion import RestrictedError
 from django.http import HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, redirect, render
@@ -126,14 +127,59 @@ def _confirm_delete(
 
 @login_required
 def lista_productos(request):
-    context = {
-        "productos": (
-            Producto.objects.select_related("categoria")
-            .prefetch_related("lotes")
-            .order_by("nombre")
-        ),
-    }
-    return render(request, "producto/producto_list.html", context)
+    q = request.GET.get("q", "").strip()
+    productos = (
+        Producto.objects.select_related("categoria")
+        .prefetch_related("lotes")
+        .order_by("nombre")
+    )
+
+    if q:
+        modalidades = [
+            codigo
+            for codigo, etiqueta in Producto.TipoVenta.choices
+            if q.lower() in etiqueta.lower() or etiqueta.lower() in q.lower()
+        ]
+        conservaciones = [
+            codigo
+            for codigo, etiqueta in Producto.TipoConservacion.choices
+            if q.lower() in etiqueta.lower() or etiqueta.lower() in q.lower()
+        ]
+        impuestos = [
+            codigo
+            for codigo, etiqueta in Producto.TipoImpuesto.choices
+            if q.lower() in etiqueta.lower() or etiqueta.lower() in q.lower()
+        ]
+        estados = [
+            codigo
+            for codigo, etiqueta in Producto.EstadoProducto.choices
+            if q.lower() in etiqueta.lower() or etiqueta.lower() in q.lower()
+        ]
+        productos = productos.filter(
+            Q(nombre__icontains=q)
+            | Q(codigo_barras__icontains=q)
+            | Q(categoria__nombre__icontains=q)
+            | Q(tipo_venta__icontains=q)
+            | Q(tipo_venta__in=modalidades)
+            | Q(tipo_conservacion__icontains=q)
+            | Q(tipo_conservacion__in=conservaciones)
+            | Q(tipo_impuesto__icontains=q)
+            | Q(tipo_impuesto__in=impuestos)
+            | Q(estado__icontains=q)
+            | Q(estado__in=estados)
+        ).distinct()
+
+    page_obj = Paginator(productos, 20).get_page(request.GET.get("page"))
+
+    return render(
+        request,
+        "producto/producto_list.html",
+        {
+            "productos": page_obj,
+            "page_obj": page_obj,
+            "q": q,
+        },
+    )
 
 
 @login_required
