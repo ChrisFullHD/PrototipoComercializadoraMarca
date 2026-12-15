@@ -9,6 +9,7 @@ from pathlib import Path
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.paginator import Paginator
 from django.core.files import File
 from django.db import DatabaseError, connections
 from django.http import FileResponse, Http404
@@ -194,11 +195,15 @@ def _replace_database(snapshot_path):
 
 
 def _render_backups(request, form=None, status=200):
+    respaldos = Paginator(_list_snapshots(), 10).get_page(
+        request.GET.get('page')
+    )
     return render(
         request,
         'respaldos/respaldo_list.html',
         {
-            'respaldos': _list_snapshots(),
+            'respaldos': respaldos,
+            'page_obj': respaldos,
             'restore_form': form or RestoreDatabaseForm(),
         },
         status=status,

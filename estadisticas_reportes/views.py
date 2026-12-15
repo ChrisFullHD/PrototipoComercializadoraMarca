@@ -1,10 +1,12 @@
 from django.db.models import Sum
 from django.shortcuts import render
 from django.contrib.auth.decorators import login_required
+from django.core.paginator import Paginator
 from django.utils import timezone
 from decimal import Decimal, ROUND_HALF_UP
 
 from inventario.models import Producto
+from devoluciones_bajas.models import Devolucion
 from ventas.models import Venta, Detalle_Venta
 from usuarios.decorators import administrador_requerido
 from .queries import (
@@ -42,14 +44,36 @@ def _calcular_margen_ventas(ventas):
         ingresos_netos += precio_neto * cantidad
         costo_productos += detalle.producto.precio_compra_neto * cantidad
 
+    devoluciones_aceptadas = (
+        Devolucion.objects.filter(
+            venta__in=ventas,
+            estado=Devolucion.EstadoDevolucion.ACEPTADA,
+            detalle_venta__isnull=False,
+        )
+        .select_related('detalle_venta__producto')
+    )
+    for devolucion in devoluciones_aceptadas:
+        detalle = devolucion.detalle_venta
+        precio_neto = Decimal(detalle.precio_unitario)
+        if detalle.producto.tipo_impuesto == Producto.TipoImpuesto.IVA_19:
+            precio_neto = (precio_neto / Decimal('1.19')).quantize(
+                Decimal('0.01'),
+                rounding=ROUND_HALF_UP,
+            )
+
+        ingresos_netos -= precio_neto * devolucion.cantidad
+        costo_productos -= (
+            detalle.producto.precio_compra_neto
+            * devolucion.cantidad_restituida
+        )
+
     if not detalles and ventas.exists():
         return None, None
 
+    ganancia_estimada = ingresos_netos - costo_productos
     if ingresos_netos:
-        ganancia_estimada = ingresos_netos - costo_productos
         margen_ganancia = ganancia_estimada / ingresos_netos * 100
     else:
-        ganancia_estimada = Decimal('0')
         margen_ganancia = Decimal('0')
 
     return margen_ganancia, ganancia_estimada
@@ -111,6 +135,7 @@ def panel_estadisticas(request):
 @administrador_requerido(redirect_to='inicio')
 def ventas_totales(request):
     ventas, periodo, filtro_activo = ventas_por_periodo(request.GET)
+    ventas_paginadas = Paginator(ventas, 10).get_page(request.GET.get('page'))
 
     total_ventas = ventas.aggregate(total=Sum('total_venta'))['total'] or 0
     margen_ganancia, ganancia_estimada = _calcular_margen_ventas(ventas)
@@ -119,7 +144,8 @@ def ventas_totales(request):
         request,
         'estadisticas_reportes/ventas_totales/ventas_totales.html',
         {
-            'ventas': ventas,
+            'ventas': ventas_paginadas,
+            'page_obj': ventas_paginadas,
             'total_ventas': total_ventas,
             'cantidad_ventas': ventas.count(),
             'margen_disponible': margen_ganancia is not None,
@@ -137,11 +163,15 @@ def productos_mayor_rotacion(request):
     productos = productos_vendidos(
         Venta.objects.filter(estado_registro='ACT')
     )
+    productos_paginados = Paginator(
+        productos,
+        10,
+    ).get_page(request.GET.get('page'))
 
     return render(
         request,
         'estadisticas_reportes/productos_mayor_rotacion/productos_mayor_rotacion.html',
-        {'productos': productos},
+        {'productos': productos_paginados, 'page_obj': productos_paginados},
     )
 
 
@@ -150,12 +180,17 @@ def productos_mayor_rotacion(request):
 def stock_productos(request):
     productos = productos_con_stock()
     resumen = resumen_stock(productos)
+    productos_paginados = Paginator(
+        productos,
+        10,
+    ).get_page(request.GET.get('page'))
 
     return render(
         request,
         'estadisticas_reportes/stock_productos/stock_productos.html',
         {
-            'productos': productos,
+            'productos': productos_paginados,
+            'page_obj': productos_paginados,
             'total_unidades': resumen['unidades_disponibles'],
             'total_kg': resumen['kilos_disponibles'],
             'total_productos': resumen['productos_registrados'],

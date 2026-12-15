@@ -1,9 +1,21 @@
+from datetime import date
+
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
+from django.http import JsonResponse
+from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import F, ProtectedError, Sum
+from django.views.decorators.http import require_GET
 from .models import ESTADO_LOTE_INACTIVO, Devolucion, Baja
-from .forms import AceptarDevolucionForm, DevolucionForms, BajaForms
+from .forms import (
+    AceptarDevolucionForm,
+    DevolucionForms,
+    BajaForms,
+    detalles_devolucion_para_venta,
+    etiqueta_venta_devolucion,
+    ventas_disponibles_para_devolucion,
+)
 from usuarios.models import Perfil
 from usuarios.decorators import administrador_requerido
 from inventario.models import Lote, Movimientos_Inventario, Producto
@@ -15,14 +27,86 @@ from django.contrib.auth.decorators import login_required
 @login_required
 @administrador_requerido(redirect_to='inicio')
 def lista_devoluciones(request):
-    devolucion = Devolucion.objects.all().order_by('-pk')
-    return render(request, 'devoluciones_bajas/devoluciones/devoluciones_list.html', {'object_list': devolucion})
+    devolucion = Paginator(
+        Devolucion.objects.all().order_by('-pk'),
+        10,
+    ).get_page(request.GET.get('page'))
+    return render(
+        request,
+        'devoluciones_bajas/devoluciones/devoluciones_list.html',
+        {'object_list': devolucion, 'page_obj': devolucion},
+    )
 
 @login_required
 @administrador_requerido(redirect_to='inicio')
 def lista_bajas(request):
-    baja = Baja.objects.all().order_by('-pk')
-    return render(request, 'devoluciones_bajas/bajas/bajas_list.html', {'object_list': baja})
+    baja = Paginator(
+        Baja.objects.all().order_by('-pk'),
+        10,
+    ).get_page(request.GET.get('page'))
+    return render(
+        request,
+        'devoluciones_bajas/bajas/bajas_list.html',
+        {'object_list': baja, 'page_obj': baja},
+    )
+
+@login_required
+@administrador_requerido(redirect_to='inicio')
+@require_GET
+def productos_de_venta_devolucion(request, venta_id):
+    get_object_or_404(
+        Venta.objects.filter(estado_registro='ACT'),
+        pk=venta_id,
+    )
+    productos = [
+        {
+            'id': detalle.pk,
+            'label': (
+                f'{detalle.producto.nombre} '
+                f'(lote {detalle.lote.numero_lote}, '
+                f'compradas: {detalle.cantidad_unidades}, '
+                f'disponibles para devolver: '
+                f'{detalle.cantidad_disponible_devolucion})'
+            ),
+        }
+        for detalle in detalles_devolucion_para_venta(venta_id)
+    ]
+    return JsonResponse({'productos': productos})
+
+
+@login_required
+@administrador_requerido(redirect_to='inicio')
+@require_GET
+def buscar_ventas_devolucion(request):
+    ventas = ventas_disponibles_para_devolucion()
+    fecha = request.GET.get('fecha', '').strip()
+    nombre_producto = request.GET.get('producto', '').strip()
+
+    if fecha:
+        try:
+            fecha = date.fromisoformat(fecha)
+        except ValueError:
+            return JsonResponse({'error': 'La fecha indicada no es válida.'}, status=400)
+        ventas = ventas.filter(fecha_hora__date=fecha)
+
+    if nombre_producto:
+        ventas = ventas.filter(
+            detalles__tipo_item='UNI',
+            detalles__producto__tipo_venta=Producto.TipoVenta.UNIDAD,
+            detalles__producto__nombre__icontains=nombre_producto,
+        )
+
+    resultados = []
+    for venta in ventas:
+        resultados.append(
+            {
+                'id': venta.pk,
+                'label': etiqueta_venta_devolucion(venta),
+            }
+        )
+
+    return JsonResponse({'ventas': resultados})
+
 
 @login_required
 @administrador_requerido(redirect_to='inicio')
@@ -44,20 +128,30 @@ def crear_devolucion(request):
             else:
                 personalizado = ''
             if motivo != 'Otro' or personalizado:
+                venta_seleccionada = form.cleaned_data['venta']
                 detalle = form.cleaned_data['detalle_venta']
                 cantidad = form.cleaned_data['cantidad']
                 with transaction.atomic():
+                    venta = Venta.objects.select_for_update().filter(
+                        pk=venta_seleccionada.pk,
+                        estado_registro='ACT',
+                    ).first()
                     detalle = get_object_or_404(
                         Detalle_Venta.objects.select_for_update()
                         .select_related('producto', 'venta'),
                         pk=detalle.pk,
                     )
-                    ya_devuelta = (
-                        Devolucion.objects.filter(detalle_venta=detalle)
-                        .aggregate(total=Sum('cantidad'))['total']
-                        or 0
-                    )
-                    if (
+                    if not venta:
+                        form.add_error(
+                            'venta',
+                            'La venta seleccionada ya no está disponible.',
+                        )
+                    elif detalle.venta_id != venta.pk:
+                        form.add_error(
+                            'detalle_venta',
+                            'El producto seleccionado no pertenece a la venta elegida.',
+                        )
+                    elif (
                         detalle.tipo_item != 'UNI'
                         or detalle.producto.tipo_venta != Producto.TipoVenta.UNIDAD
                     ):
@@ -65,25 +159,31 @@ def crear_devolucion(request):
                             'detalle_venta',
                             'Solo se pueden devolver productos vendidos por unidad.',
                         )
-                    elif ya_devuelta + cantidad > detalle.cantidad_unidades:
-                        form.add_error(
-                            'cantidad',
-                            'La cantidad total devuelta no puede superar la cantidad '
-                            'comprada en este detalle de venta.',
-                        )
                     else:
-                        devolucion = form.save(commit=False)
-                        devolucion.detalle_venta = detalle
-                        devolucion.venta = detalle.venta
-                        devolucion.producto = detalle.producto
-                        devolucion.motivo = motivo
-                        devolucion.estado = Devolucion.EstadoDevolucion.PENDIENTE
-                        devolucion.save()
-                        messages.success(
-                            request,
-                            'Devolución creada correctamente y quedó pendiente.',
+                        ya_devuelta = (
+                            Devolucion.objects.filter(detalle_venta=detalle)
+                            .aggregate(total=Sum('cantidad'))['total']
+                            or 0
                         )
-                        return redirect('lista_devoluciones')
+                        if ya_devuelta + cantidad > detalle.cantidad_unidades:
+                            form.add_error(
+                                'cantidad',
+                                'La cantidad total devuelta no puede superar la '
+                                'cantidad comprada en este detalle de venta.',
+                            )
+                        else:
+                            devolucion = form.save(commit=False)
+                            devolucion.detalle_venta = detalle
+                            devolucion.venta = detalle.venta
+                            devolucion.producto = detalle.producto
+                            devolucion.motivo = motivo
+                            devolucion.estado = Devolucion.EstadoDevolucion.PENDIENTE
+                            devolucion.save()
+                            messages.success(
+                                request,
+                                'Devolución creada correctamente y quedó pendiente.',
+                            )
+                            return redirect('lista_devoluciones')
     return render(request, 'devoluciones_bajas/devoluciones/devoluciones_form.html', {'form': form, 'accion': 'Crear'})
 
 @login_required
