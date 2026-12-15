@@ -18,4 +18,9 @@ urlpatterns = [
     path('respaldos/', include('respaldos.urls')),
 ]
 
+handler400 = 'manejo_errores.error_views.bad_request'
+handler403 = 'manejo_errores.error_views.permission_denied'
+handler404 = 'manejo_errores.error_views.page_not_found'
+handler500 = 'manejo_errores.error_views.server_error'
+
 if settings.DEBUG: urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT) 
