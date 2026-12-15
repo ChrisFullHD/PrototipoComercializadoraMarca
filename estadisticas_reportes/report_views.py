@@ -7,6 +7,7 @@ from django.shortcuts import render
 from django.utils import timezone
 from import_export.formats.base_formats import CSV, XLSX
 
+from manejo_errores.middleware import preserve_error_response
 from usuarios.decorators import administrador_requerido
 from ventas.models import Detalle_Venta, Venta
 from .queries import (
@@ -168,12 +169,14 @@ def reportes(request):
 @administrador_requerido(redirect_to='inicio')
 def exportar_reporte(request):
     if request.method != 'GET':
-        return HttpResponseNotAllowed(['GET'])
+        return preserve_error_response(HttpResponseNotAllowed(['GET']))
 
     reporte = request.GET.get('reporte', '')
     formato_nombre = request.GET.get('formato', '')
     if reporte not in EXPORTADORES or formato_nombre not in FORMATOS:
-        return HttpResponseBadRequest('Selecciona un reporte y formato válidos.')
+        return preserve_error_response(
+            HttpResponseBadRequest('Selecciona un reporte y formato válidos.')
+        )
 
     resource, queryset = EXPORTADORES[reporte](request)
     dataset = resource.export(queryset=queryset)
