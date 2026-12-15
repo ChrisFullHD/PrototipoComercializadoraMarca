@@ -7,6 +7,7 @@ from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import F, ProtectedError, Sum
 from django.views.decorators.http import require_GET
+from manejo_errores.middleware import preserve_error_response
 from .models import ESTADO_LOTE_INACTIVO, Devolucion, Baja
 from .forms import (
     AceptarDevolucionForm,
@@ -86,7 +87,12 @@ def buscar_ventas_devolucion(request):
         try:
             fecha = date.fromisoformat(fecha)
         except ValueError:
-            return JsonResponse({'error': 'La fecha indicada no es válida.'}, status=400)
+            return preserve_error_response(
+                JsonResponse(
+                    {'error': 'La fecha indicada no es válida.'},
+                    status=400,
+                )
+            )
         ventas = ventas.filter(fecha_hora__date=fecha)
 
     if nombre_producto:

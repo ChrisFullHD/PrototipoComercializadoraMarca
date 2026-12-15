@@ -1,7 +1,9 @@
 from django.core.exceptions import PermissionDenied, SuspiciousOperation
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.test import SimpleTestCase, override_settings
 from django.urls import path
+
+from .middleware import preserve_error_response
 
 
 def raise_bad_request(request):
@@ -20,11 +22,18 @@ def return_unhandled_error_status(request):
     return HttpResponse('Original response', status=418, headers={'X-Test': 'kept'})
 
 
+def return_preserved_error_response(request):
+    return preserve_error_response(
+        JsonResponse({'error': 'Invalid input'}, status=400)
+    )
+
+
 urlpatterns = [
     path('bad-request/', raise_bad_request),
     path('forbidden/', raise_permission_denied),
     path('server-error/', raise_server_error),
     path('unhandled-status/', return_unhandled_error_status),
+    path('preserved-error/', return_preserved_error_response),
 ]
 
 handler400 = 'manejo_errores.error_views.bad_request'
@@ -93,3 +102,9 @@ class ErrorPageTests(SimpleTestCase):
         self.assertContains(response, 'Se ha producido un error', status_code=418)
         self.assertContains(response, '(418)', status_code=418)
         self.assertEqual(response['X-Test'], 'kept')
+
+    def test_preserved_error_response_keeps_its_original_content(self):
+        response = self.client.get('/preserved-error/')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json(), {'error': 'Invalid input'})

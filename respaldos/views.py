@@ -17,6 +17,7 @@ from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.utils.text import get_valid_filename
 
+from manejo_errores.middleware import preserve_error_response
 from usuarios.decorators import administrador_requerido
 from usuarios.models import Perfil, Rol
 from .models import Respaldos
@@ -271,7 +272,7 @@ def restaurar_respaldo(request):
 
     form = RestoreDatabaseForm(request.POST, request.FILES)
     if not form.is_valid():
-        return _render_backups(request, form, status=400)
+        return preserve_error_response(_render_backups(request, form, status=400))
 
     database_path = None
     uploaded_path = None
