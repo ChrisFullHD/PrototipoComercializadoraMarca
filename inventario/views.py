@@ -282,8 +282,23 @@ def cambiar_estado_producto(request, pk):
 
 @login_required
 def lista_categorias(request):
-    categorias = Categoria.objects.all()
-    return render(request, "categoria/categoria_list.html", {"categorias": categorias})
+    q = request.GET.get("q", "").strip()
+    categorias = Categoria.objects.all().order_by("nombre")
+
+    if q:
+        categorias = categorias.filter(nombre__icontains=q)
+
+    page_obj = Paginator(categorias, 20).get_page(request.GET.get("page"))
+
+    return render(
+        request,
+        "categoria/categoria_list.html",
+        {
+            "categorias": page_obj,
+            "page_obj": page_obj,
+            "q": q,
+        },
+    )
 
 
 @login_required
@@ -331,8 +346,41 @@ def eliminar_categoria(request, pk):
 
 @login_required
 def lista_lotes(request):
-    lotes = Lote.objects.select_related("producto", "proveedor").all()
-    return render(request, "lote/lote_list.html", {"lotes": lotes})
+    q = request.GET.get("q", "").strip()
+    lotes = (
+        Lote.objects.select_related("producto", "proveedor")
+        .all()
+        .order_by("-fecha_ingreso", "-pk")
+    )
+
+    if q:
+        estados = [
+            codigo
+            for codigo, etiqueta in Lote.EstadoLote.choices
+            if q.lower() in etiqueta.lower() or etiqueta.lower() in q.lower()
+        ]
+        lotes = lotes.filter(
+            Q(numero_lote__icontains=q)
+            | Q(producto__nombre__icontains=q)
+            | Q(producto__codigo_barras__icontains=q)
+            | Q(proveedor__nombre_fantasia__icontains=q)
+            | Q(proveedor__razon_social__icontains=q)
+            | Q(proveedor__rut__icontains=q)
+            | Q(estado__icontains=q)
+            | Q(estado__in=estados)
+        ).distinct()
+
+    page_obj = Paginator(lotes, 20).get_page(request.GET.get("page"))
+
+    return render(
+        request,
+        "lote/lote_list.html",
+        {
+            "lotes": page_obj,
+            "page_obj": page_obj,
+            "q": q,
+        },
+    )
 
 
 @login_required
