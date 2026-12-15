@@ -1,9 +1,69 @@
 from django import forms
-from django.db.models import F, Sum
+from django.db.models import F, Prefetch, Sum, Value
+from django.db.models.functions import Coalesce
+from django.utils import timezone
 
 from inventario.models import Lote, Producto
-from ventas.models import Detalle_Venta
+from ventas.models import Detalle_Venta, Venta
 from .models import ESTADO_LOTE_INACTIVO, Baja, Devolucion
+
+
+def detalles_devolucion_para_venta(venta_id):
+    return (
+        Detalle_Venta.objects.filter(
+            venta_id=venta_id,
+            venta__estado_registro="ACT",
+            tipo_item="UNI",
+            producto__tipo_venta=Producto.TipoVenta.UNIDAD,
+        )
+        .annotate(
+            cantidad_devuelta=Coalesce(
+                Sum("devoluciones__cantidad"),
+                Value(0),
+            )
+        )
+        .annotate(
+            cantidad_disponible_devolucion=(
+                F("cantidad_unidades") - F("cantidad_devuelta")
+            )
+        )
+        .filter(cantidad_disponible_devolucion__gt=0)
+        .select_related("venta", "producto", "lote")
+        .order_by("producto__nombre", "pk")
+    )
+
+
+def ventas_disponibles_para_devolucion():
+    detalles_unitarios = (
+        Detalle_Venta.objects.filter(
+            tipo_item="UNI",
+            producto__tipo_venta=Producto.TipoVenta.UNIDAD,
+        )
+        .select_related("producto")
+    )
+    return (
+        Venta.objects.filter(
+            estado_registro="ACT",
+            detalles__tipo_item="UNI",
+            detalles__producto__tipo_venta=Producto.TipoVenta.UNIDAD,
+        )
+        .prefetch_related(
+            Prefetch("detalles", queryset=detalles_unitarios)
+        )
+        .distinct()
+        .order_by("-fecha_hora", "-pk")
+    )
+
+
+def etiqueta_venta_devolucion(venta):
+    cantidad_productos = sum(
+        detalle.cantidad_unidades for detalle in venta.detalles.all()
+    )
+    fecha_hora = timezone.localtime(venta.fecha_hora).strftime("%d/%m/%Y %H:%M")
+    return (
+        f"Venta #{venta.pk} — cantidad de productos: {cantidad_productos} — "
+        f"monto: ${venta.total_venta} — {fecha_hora}"
+    )
 
 
 class BajaForms(forms.ModelForm):
@@ -46,6 +106,11 @@ class BajaForms(forms.ModelForm):
 
 
 class DevolucionForms(forms.ModelForm):
+    venta = forms.ModelChoiceField(
+        queryset=Venta.objects.none(),
+        label="Venta",
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
     MOTIVOS = [
         ("", "Seleccione un motivo"),
         ("Producto defectuoso", "Producto defectuoso"),
@@ -76,8 +141,9 @@ class DevolucionForms(forms.ModelForm):
 
     class Meta:
         model = Devolucion
-        fields = ["detalle_venta", "cantidad", "motivo"]
+        fields = ["venta", "detalle_venta", "cantidad", "motivo"]
         labels = {
+            "venta": "Venta",
             "detalle_venta": "Producto de la venta",
             "cantidad": "Cantidad devuelta",
         }
@@ -87,29 +153,51 @@ class DevolucionForms(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields["venta"].queryset = ventas_disponibles_para_devolucion()
+        self.fields["venta"].label_from_instance = etiqueta_venta_devolucion
         self.fields["detalle_venta"].required = True
-        self.fields["detalle_venta"].queryset = (
-            Detalle_Venta.objects.filter(
-                tipo_item="UNI",
-                producto__tipo_venta=Producto.TipoVenta.UNIDAD,
-                venta__estado_registro="ACT",
-            )
-            .select_related("venta", "producto", "lote")
-            .order_by("-venta_id", "producto__nombre", "pk")
+        self.fields["detalle_venta"].queryset = Detalle_Venta.objects.none()
+        venta_id = (
+            self.data.get(self.add_prefix("venta"))
+            if self.is_bound
+            else self.initial.get("venta", self.instance.venta_id)
         )
+        try:
+            venta_id = int(venta_id)
+        except (TypeError, ValueError):
+            venta_id = None
+        if venta_id:
+            self.fields["detalle_venta"].queryset = (
+                detalles_devolucion_para_venta(venta_id)
+            )
+        else:
+            self.fields["detalle_venta"].widget.attrs["disabled"] = True
         self.fields["detalle_venta"].label_from_instance = (
             lambda detalle: (
-                f"Venta #{detalle.venta_id} — {detalle.producto.nombre} "
+                f"{detalle.producto.nombre} "
                 f"(lote {detalle.lote.numero_lote}, "
-                f"{detalle.cantidad_unidades} unidades)"
+                f"compradas: {detalle.cantidad_unidades}, "
+                f"disponibles para devolver: "
+                f"{detalle.cantidad_disponible_devolucion})"
             )
         )
 
     def clean(self):
         cleaned_data = super().clean()
+        venta = cleaned_data.get("venta")
         detalle = cleaned_data.get("detalle_venta")
         cantidad = cleaned_data.get("cantidad")
-        if not detalle or not cantidad:
+        if not venta or not detalle:
+            return cleaned_data
+
+        if detalle.venta_id != venta.pk:
+            self.add_error(
+                "detalle_venta",
+                "El producto seleccionado no pertenece a la venta elegida.",
+            )
+            return cleaned_data
+
+        if not cantidad:
             return cleaned_data
 
         if (

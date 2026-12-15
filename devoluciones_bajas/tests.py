@@ -1,8 +1,10 @@
+from datetime import timedelta
 from decimal import Decimal
 
 from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from inventario.models import Categoria, Lote, Producto
 from usuarios.models import Perfil, Rol
@@ -94,6 +96,7 @@ class DevolucionesBajasTests(TestCase):
         response = self.client.post(
             url,
             {
+                "venta": self.venta.pk,
                 "detalle_venta": self.detalle.pk,
                 "cantidad": 2,
                 "motivo": "Producto defectuoso",
@@ -108,6 +111,7 @@ class DevolucionesBajasTests(TestCase):
         response = self.client.post(
             url,
             {
+                "venta": self.venta.pk,
                 "detalle_venta": self.detalle.pk,
                 "cantidad": 2,
                 "motivo": "Producto incompleto",
@@ -115,6 +119,163 @@ class DevolucionesBajasTests(TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(Devolucion.objects.count(), 1)
+
+    def test_productos_cargados_corresponden_a_venta_y_solo_incluyen_unidades(self):
+        otro_producto = Producto.objects.create(
+            nombre="Pera",
+            categoria=self.categoria,
+            tipo_venta=Producto.TipoVenta.UNIDAD,
+            precio_venta_con_iva=120,
+        )
+        otro_lote = Lote.objects.create(
+            producto=otro_producto,
+            numero_lote="L-002",
+            cantidad_inicial=10,
+            cantidad_disponible=10,
+        )
+        otro_detalle = Detalle_Venta.objects.create(
+            venta=self.venta,
+            producto=otro_producto,
+            lote=otro_lote,
+            tipo_item="UNI",
+            cantidad_unidades=2,
+            precio_unitario=120,
+            subtotal=240,
+        )
+        producto_peso = Producto.objects.create(
+            nombre="Papa",
+            categoria=self.categoria,
+            tipo_venta=Producto.TipoVenta.PESO,
+            precio_venta_con_iva=1000,
+        )
+        lote_peso = Lote.objects.create(
+            producto=producto_peso,
+            numero_lote="P-001",
+            cantidad_inicial=10,
+            cantidad_disponible=10,
+        )
+        Detalle_Venta.objects.create(
+            venta=self.venta,
+            producto=producto_peso,
+            lote=lote_peso,
+            tipo_item="PES",
+            cantidad_kg=Decimal("2.0000"),
+            precio_unitario=1000,
+            subtotal=2000,
+        )
+
+        response = self.client.get(
+            reverse("productos_de_venta_devolucion", args=[self.venta.pk])
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            {item["id"] for item in response.json()["productos"]},
+            {self.detalle.pk, otro_detalle.pk},
+        )
+
+    def test_choice_de_venta_muestra_id_cantidad_monto_y_fecha_hora(self):
+        response = self.client.get(reverse("crear_devolucion"))
+        opciones = dict(response.context["form"].fields["venta"].choices)
+        etiqueta = opciones[self.venta.pk]
+        fecha_hora = timezone.localtime(self.venta.fecha_hora).strftime(
+            "%d/%m/%Y %H:%M"
+        )
+
+        self.assertIn(f"Venta #{self.venta.pk}", etiqueta)
+        self.assertIn("cantidad de productos: 3", etiqueta)
+        self.assertIn("monto: $300", etiqueta)
+        self.assertIn(fecha_hora, etiqueta)
+
+    def test_busca_ventas_por_fecha_y_nombre_del_producto(self):
+        producto_pera = Producto.objects.create(
+            nombre="Pera verde",
+            categoria=self.categoria,
+            tipo_venta=Producto.TipoVenta.UNIDAD,
+            precio_venta_con_iva=150,
+        )
+        lote_pera = Lote.objects.create(
+            producto=producto_pera,
+            numero_lote="L-002",
+            cantidad_inicial=10,
+            cantidad_disponible=10,
+        )
+        venta_pera = Venta.objects.create(
+            usuario=self.admin,
+            total_venta=150,
+        )
+        Detalle_Venta.objects.create(
+            venta=venta_pera,
+            producto=producto_pera,
+            lote=lote_pera,
+            tipo_item="UNI",
+            cantidad_unidades=1,
+            precio_unitario=150,
+            subtotal=150,
+        )
+        venta_antigua = Venta.objects.create(
+            usuario=self.admin,
+            total_venta=100,
+        )
+        Detalle_Venta.objects.create(
+            venta=venta_antigua,
+            producto=self.producto,
+            lote=self.lote,
+            tipo_item="UNI",
+            cantidad_unidades=1,
+            precio_unitario=100,
+            subtotal=100,
+        )
+        Venta.objects.filter(pk=venta_antigua.pk).update(
+            fecha_hora=timezone.now() - timedelta(days=2)
+        )
+
+        response = self.client.get(
+            reverse("buscar_ventas_devolucion"),
+            {
+                "fecha": timezone.localdate().isoformat(),
+                "producto": "pera",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [venta["id"] for venta in response.json()["ventas"]],
+            [venta_pera.pk],
+        )
+        self.assertIn(
+            "cantidad de productos: 1",
+            response.json()["ventas"][0]["label"],
+        )
+        self.assertIn("monto: $150", response.json()["ventas"][0]["label"])
+
+        response = self.client.get(
+            reverse("buscar_ventas_devolucion"),
+            {"producto": "MANZANA"},
+        )
+        self.assertEqual(
+            {venta["id"] for venta in response.json()["ventas"]},
+            {self.venta.pk, venta_antigua.pk},
+        )
+
+    def test_no_permite_seleccionar_producto_de_otra_venta(self):
+        otra_venta = Venta.objects.create(
+            usuario=self.admin,
+            total_venta=300,
+        )
+
+        response = self.client.post(
+            reverse("crear_devolucion"),
+            {
+                "venta": otra_venta.pk,
+                "detalle_venta": self.detalle.pk,
+                "cantidad": 1,
+                "motivo": "Producto defectuoso",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Devolucion.objects.exists())
 
     def test_no_permite_devolucion_de_producto_vendido_por_peso(self):
         producto_peso = Producto.objects.create(
@@ -142,6 +303,7 @@ class DevolucionesBajasTests(TestCase):
         response = self.client.post(
             reverse("crear_devolucion"),
             {
+                "venta": self.venta.pk,
                 "detalle_venta": detalle_peso.pk,
                 "cantidad": 1,
                 "motivo": "Producto defectuoso",
@@ -240,6 +402,8 @@ class DevolucionesBajasTests(TestCase):
             ("lista_devoluciones", ()),
             ("lista_bajas", ()),
             ("crear_devolucion", ()),
+            ("productos_de_venta_devolucion", (self.venta.pk,)),
+            ("buscar_ventas_devolucion", ()),
             ("crear_baja", ()),
             ("aceptar_devolucion", (999999,)),
             ("detalle_devolucion", (999999,)),
