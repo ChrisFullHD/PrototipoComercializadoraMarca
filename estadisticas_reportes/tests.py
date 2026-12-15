@@ -9,6 +9,7 @@ from django.urls import reverse
 from django.utils import timezone
 from openpyxl import load_workbook
 
+from devoluciones_bajas.models import Devolucion
 from inventario.models import Categoria, Lote, Producto
 from usuarios.models import Perfil, Rol
 from ventas.models import Detalle_Venta, Venta
@@ -107,6 +108,30 @@ class ReportesTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context['cantidad_ventas'], 1)
         self.assertEqual(response.context['total_ventas'], 1000)
+
+    def test_panel_gains_deduct_accepted_returns_and_restore_restocked_cost(self):
+        self.client.force_login(self.admin)
+        devolucion = Devolucion.objects.create(
+            detalle_venta=Detalle_Venta.objects.get(venta=self.sale),
+            cantidad=1,
+            motivo='Producto defectuoso',
+        )
+
+        pending_response = self.client.get(reverse('panel_estadisticas'))
+        self.assertEqual(pending_response.context['ganancia_estimada'], Decimal('400'))
+
+        devolucion.estado = Devolucion.EstadoDevolucion.ACEPTADA
+        devolucion.save(update_fields=['estado'])
+        Venta.objects.filter(pk=self.sale.pk).update(total_venta=0)
+
+        accepted_response = self.client.get(reverse('panel_estadisticas'))
+        self.assertEqual(accepted_response.context['total_ventas'], 0)
+        self.assertEqual(accepted_response.context['ganancia_estimada'], Decimal('-600'))
+
+        devolucion.cantidad_restituida = 1
+        devolucion.save(update_fields=['cantidad_restituida'])
+        restocked_response = self.client.get(reverse('panel_estadisticas'))
+        self.assertEqual(restocked_response.context['ganancia_estimada'], Decimal('0'))
 
     def test_paginated_statistics_lists_show_at_most_ten_results(self):
         for index in range(10):

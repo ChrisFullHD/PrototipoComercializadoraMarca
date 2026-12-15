@@ -6,6 +6,7 @@ from django.utils import timezone
 from decimal import Decimal, ROUND_HALF_UP
 
 from inventario.models import Producto
+from devoluciones_bajas.models import Devolucion
 from ventas.models import Venta, Detalle_Venta
 from usuarios.decorators import administrador_requerido
 from .queries import (
@@ -43,14 +44,36 @@ def _calcular_margen_ventas(ventas):
         ingresos_netos += precio_neto * cantidad
         costo_productos += detalle.producto.precio_compra_neto * cantidad
 
+    devoluciones_aceptadas = (
+        Devolucion.objects.filter(
+            venta__in=ventas,
+            estado=Devolucion.EstadoDevolucion.ACEPTADA,
+            detalle_venta__isnull=False,
+        )
+        .select_related('detalle_venta__producto')
+    )
+    for devolucion in devoluciones_aceptadas:
+        detalle = devolucion.detalle_venta
+        precio_neto = Decimal(detalle.precio_unitario)
+        if detalle.producto.tipo_impuesto == Producto.TipoImpuesto.IVA_19:
+            precio_neto = (precio_neto / Decimal('1.19')).quantize(
+                Decimal('0.01'),
+                rounding=ROUND_HALF_UP,
+            )
+
+        ingresos_netos -= precio_neto * devolucion.cantidad
+        costo_productos -= (
+            detalle.producto.precio_compra_neto
+            * devolucion.cantidad_restituida
+        )
+
     if not detalles and ventas.exists():
         return None, None
 
+    ganancia_estimada = ingresos_netos - costo_productos
     if ingresos_netos:
-        ganancia_estimada = ingresos_netos - costo_productos
         margen_ganancia = ganancia_estimada / ingresos_netos * 100
     else:
-        ganancia_estimada = Decimal('0')
         margen_ganancia = Decimal('0')
 
     return margen_ganancia, ganancia_estimada
