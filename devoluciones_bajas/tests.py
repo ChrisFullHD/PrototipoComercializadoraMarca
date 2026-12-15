@@ -54,6 +54,41 @@ class DevolucionesBajasTests(TestCase):
             motivo="Producto defectuoso",
         )
 
+    def test_listados_devoluciones_y_bajas_tienen_maximo_diez_registros(self):
+        for _ in range(11):
+            self._crear_devolucion(cantidad=1)
+            Baja.objects.create(
+                producto=self.producto,
+                lote=self.lote,
+                motivo="Producto dañado",
+            )
+
+        response_devoluciones = self.client.get(reverse("lista_devoluciones"))
+        response_bajas = self.client.get(reverse("lista_bajas"))
+        self.assertEqual(len(response_devoluciones.context["object_list"]), 10)
+        self.assertEqual(len(response_bajas.context["object_list"]), 10)
+        self.assertEqual(
+            response_devoluciones.context["page_obj"].paginator.count,
+            11,
+        )
+        self.assertEqual(
+            response_bajas.context["page_obj"].paginator.count,
+            11,
+        )
+
+        response_devoluciones = self.client.get(
+            reverse("lista_devoluciones"),
+            {"page": 2},
+        )
+        response_bajas = self.client.get(
+            reverse("lista_bajas"),
+            {"page": 2},
+        )
+        self.assertEqual(response_devoluciones.context["page_obj"].number, 2)
+        self.assertEqual(response_bajas.context["page_obj"].number, 2)
+        self.assertEqual(len(response_devoluciones.context["object_list"]), 1)
+        self.assertEqual(len(response_bajas.context["object_list"]), 1)
+
     def test_registra_solo_cantidades_compradas_y_deja_pendiente(self):
         url = reverse("crear_devolucion")
         response = self.client.post(

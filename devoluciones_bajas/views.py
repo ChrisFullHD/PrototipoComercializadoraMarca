@@ -1,5 +1,6 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
+from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import F, ProtectedError, Sum
 from .models import ESTADO_LOTE_INACTIVO, Devolucion, Baja
@@ -15,14 +16,28 @@ from django.contrib.auth.decorators import login_required
 @login_required
 @administrador_requerido(redirect_to='inicio')
 def lista_devoluciones(request):
-    devolucion = Devolucion.objects.all().order_by('-pk')
-    return render(request, 'devoluciones_bajas/devoluciones/devoluciones_list.html', {'object_list': devolucion})
+    devolucion = Paginator(
+        Devolucion.objects.all().order_by('-pk'),
+        10,
+    ).get_page(request.GET.get('page'))
+    return render(
+        request,
+        'devoluciones_bajas/devoluciones/devoluciones_list.html',
+        {'object_list': devolucion, 'page_obj': devolucion},
+    )
 
 @login_required
 @administrador_requerido(redirect_to='inicio')
 def lista_bajas(request):
-    baja = Baja.objects.all().order_by('-pk')
-    return render(request, 'devoluciones_bajas/bajas/bajas_list.html', {'object_list': baja})
+    baja = Paginator(
+        Baja.objects.all().order_by('-pk'),
+        10,
+    ).get_page(request.GET.get('page'))
+    return render(
+        request,
+        'devoluciones_bajas/bajas/bajas_list.html',
+        {'object_list': baja, 'page_obj': baja},
+    )
 
 @login_required
 @administrador_requerido(redirect_to='inicio')
