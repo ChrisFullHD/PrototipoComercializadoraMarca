@@ -14,7 +14,7 @@ class Proveedor(models.Model):
         ('CA', 'Cuenta de ahorro'),
         ('CE', 'Cuenta Electrónica'),
     ]
-    nombre_fantasia = models.CharField(max_length=100, verbose_name='Nombre', unique=True, blank=True)  
+    nombre_fantasia = models.CharField(max_length=100, verbose_name='Nombre', unique=True, blank=True, null=True)
     razon_social = models.CharField(max_length=100, verbose_name='Razón Social', unique=True)
     rut = models.CharField(max_length=12, verbose_name='RUT', unique=True)
     descripcion = models.TextField(verbose_name='Descripcion')
