@@ -32,7 +32,6 @@
     <div class="ventas-page__toolbar">
       <div>
         <h2 id="ventas-list-title">Registro de ventas</h2>
-        <p>Total recaudado en resultados: <strong>${{ total_recaudado }}</strong></p>
       </div>
 
       <form method="get" class="ventas-page__search" role="search">
@@ -119,6 +118,40 @@
         </tbody>
       </table>
     </div>
+
+    {% if page_obj.paginator.num_pages > 1 %}
+      <nav aria-label="Paginación del historial de ventas">
+        <ul class="pagination justify-content-center mt-3 mb-0">
+          <li class="page-item{% if not page_obj.has_previous %} disabled{% endif %}">
+            {% if page_obj.has_previous %}
+              <a
+                class="page-link"
+                href="?{% if q %}q={{ q|urlencode }}&amp;{% endif %}page={{ page_obj.previous_page_number }}"
+                aria-label="Página anterior"
+              >Anterior</a>
+            {% else %}
+              <span class="page-link">Anterior</span>
+            {% endif %}
+          </li>
+          <li class="page-item disabled" aria-current="page">
+            <span class="page-link">
+              Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}
+            </span>
+          </li>
+          <li class="page-item{% if not page_obj.has_next %} disabled{% endif %}">
+            {% if page_obj.has_next %}
+              <a
+                class="page-link"
+                href="?{% if q %}q={{ q|urlencode }}&amp;{% endif %}page={{ page_obj.next_page_number }}"
+                aria-label="Página siguiente"
+              >Siguiente</a>
+            {% else %}
+              <span class="page-link">Siguiente</span>
+            {% endif %}
+          </li>
+        </ul>
+      </nav>
+    {% endif %}
   </section>
 </div>
 {% endblock %}

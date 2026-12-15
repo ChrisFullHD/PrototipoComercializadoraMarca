@@ -181,6 +181,31 @@
   background: #fafbfd;
 }
 
+.inventory-status-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 72px;
+  min-height: 28px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.inventory-status-active {
+  background: #dff3e5;
+  color: #247a43;
+  border: 1px solid #b9dfc5;
+}
+
+.inventory-status-inactive {
+  background: #fde2e2;
+  color: #a23d42;
+  border: 1px solid #efc2c3;
+}
+
 .inventory-product-image {
   width: 34px;
   height: 34px;

@@ -27,6 +27,26 @@
     </div>
   </header>
   <section class="inventory-section">
+    <div class="inventory-section-heading">
+      <div>
+        <h2 id="lotes-heading">Registro de lotes</h2>
+        <p>Lotes disponibles, cantidades y estado del inventario</p>
+      </div>
+      <form method="get" class="inventory-search" role="search">
+        <label class="visually-hidden" for="lotes-search">Buscar lote</label>
+        <input
+          class="form-control"
+          id="lotes-search"
+          type="search"
+          name="q"
+          value="{{ q }}"
+          placeholder="Buscar por lote, producto o proveedor..."
+        />
+        <button class="inventory-search-button" type="submit" aria-label="Buscar">
+          <i class="bi bi-search" aria-hidden="true"></i>
+        </button>
+      </form>
+    </div>
     <div class="inventory-table-wrap">
       <table class="inventory-table">
         <thead>
@@ -80,11 +100,52 @@
               </td>
             </tr>
           {% empty %}
-            <tr><td class="inventory-empty" colspan="9">No hay lotes registrados.</td></tr>
+            <tr>
+              <td class="inventory-empty" colspan="9">
+                {% if q %}
+                  No se encontraron lotes que coincidan con la búsqueda.
+                {% else %}
+                  No hay lotes registrados.
+                {% endif %}
+              </td>
+            </tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
+    {% if page_obj.paginator.num_pages > 1 %}
+      <nav class="inventory-pagination" aria-label="Paginación del listado de lotes">
+        <ul class="pagination justify-content-center mb-0">
+          <li class="page-item{% if not page_obj.has_previous %} disabled{% endif %}">
+            {% if page_obj.has_previous %}
+              <a
+                class="page-link"
+                href="?{% if q %}q={{ q|urlencode }}&amp;{% endif %}page={{ page_obj.previous_page_number }}"
+                aria-label="Página anterior"
+              >Anterior</a>
+            {% else %}
+              <span class="page-link">Anterior</span>
+            {% endif %}
+          </li>
+          <li class="page-item disabled" aria-current="page">
+            <span class="page-link">
+              Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}
+            </span>
+          </li>
+          <li class="page-item{% if not page_obj.has_next %} disabled{% endif %}">
+            {% if page_obj.has_next %}
+              <a
+                class="page-link"
+                href="?{% if q %}q={{ q|urlencode }}&amp;{% endif %}page={{ page_obj.next_page_number }}"
+                aria-label="Página siguiente"
+              >Siguiente</a>
+            {% else %}
+              <span class="page-link">Siguiente</span>
+            {% endif %}
+          </li>
+        </ul>
+      </nav>
+    {% endif %}
   </section>
 </div>
 {% endblock %}

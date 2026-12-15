@@ -1,4 +1,5 @@
-{% load static %}
+{% load static notificaciones_tags %}
+{% notificaciones_sin_leer as hay_notificaciones_sin_leer %}
 <!doctype html>
 <html lang="es">
   <head>
@@ -100,10 +101,13 @@
               <summary class="cm-nav-link cm-nav-summary">
                 <span class="cm-nav-icon" aria-hidden="true"><i class="bi bi-bell"></i></span>
                 <span class="cm-nav-label">Notificaciones</span>
+                {% if hay_notificaciones_sin_leer %}
+                  <span class="cm-notification-indicator badge rounded-pill bg-danger" aria-label="Hay notificaciones sin leer">!</span>
+                {% endif %}
                 <i class="bi bi-chevron-down cm-nav-chevron" aria-hidden="true"></i>
               </summary>
               <div class="cm-nav-sublist">
-                <a class="cm-nav-sublink" href="#">Centro de notificaciones</a>
+                <a class="cm-nav-sublink" href="{% url 'centro_notificaciones' %}">Centro de notificaciones</a>
               </div>
             </details>
             <details class="cm-nav-group">

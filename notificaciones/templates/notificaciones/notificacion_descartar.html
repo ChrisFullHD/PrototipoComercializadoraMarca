@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% load static %}
+
+{# Notificaciones: confirmación previa al descarte administrativo. #}
+{% block title %}Confirmar descarte | Comercializadora Marca{% endblock %}
+
+{% block extra_css %}
+  <link rel="stylesheet" href="{% static 'css/notificaciones.css' %}" />
+{% endblock %}
+
+{% block content %}
+  <section class="notification-page">
+    <header class="notification-heading">
+      <div>
+        <p class="notification-eyebrow">Confirmación</p>
+        <h1>Descartar notificación</h1>
+        <p>Confirma si deseas quitar este aviso del centro de notificaciones.</p>
+      </div>
+    </header>
+
+    <div class="alert alert-warning" role="alert">
+      <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+      El aviso se ocultará del listado, pero su registro se conservará.
+    </div>
+
+    <article class="notification-detail-card">
+      <dl class="notification-details">
+        <div>
+          <dt>Producto</dt>
+          <dd>{{ notificacion.nombre_producto }}</dd>
+        </div>
+        <div>
+          <dt>Tipo de stock</dt>
+          <dd>{{ notificacion.get_tipo_stock_display }}</dd>
+        </div>
+        <div>
+          <dt>Stock al generarse</dt>
+          <dd>
+            {{ notificacion.stock_al_generarse|floatformat:"-4" }}
+            {% if notificacion.tipo_stock == "PES" %}kg{% else %}unidades{% endif %}
+          </dd>
+        </div>
+        <div>
+          <dt>Fecha y hora</dt>
+          <dd>{{ notificacion.fecha_hora|date:"d/m/Y" }} a las {{ notificacion.fecha_hora|time:"H:i" }}</dd>
+        </div>
+      </dl>
+    </article>
+
+    <div class="notification-detail-actions">
+      <form method="post" action="{% url 'descartar_notificacion' notificacion.pk %}">
+        {% csrf_token %}
+        <button class="btn btn-danger" type="submit">
+          <i class="bi bi-archive" aria-hidden="true"></i>
+          Sí, descartar notificación
+        </button>
+      </form>
+      <a class="btn btn-outline-secondary" href="{% url 'centro_notificaciones' %}">
+        Cancelar
+      </a>
+    </div>
+  </section>
+{% endblock %}

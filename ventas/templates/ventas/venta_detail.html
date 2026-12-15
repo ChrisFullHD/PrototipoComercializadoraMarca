@@ -60,8 +60,25 @@
         </div>
       </div>
       <div class="col-12 col-sm-6 col-xl">
-        <div class="text-secondary small">Total de la venta</div>
-        <div class="fw-bold fs-5">${{ venta.total_venta }}</div>
+        {% if venta.medio_pago == 'EFE' %}
+          <div class="text-secondary small">Total de productos</div>
+          <div class="fw-bold fs-5">${{ venta.total_venta }}</div>
+          <div class="text-secondary small mt-1">Ajuste de redondeo</div>
+          <div class="fw-semibold">
+            {% if venta.ajuste_redondeo < 0 %}
+              -${{ venta.ajuste_redondeo|stringformat:"d"|slice:"1:" }}
+            {% elif venta.ajuste_redondeo > 0 %}
+              +${{ venta.ajuste_redondeo }}
+            {% else %}
+              $0
+            {% endif %}
+          </div>
+          <div class="text-secondary small mt-1">Total cobrado</div>
+          <div class="fw-bold fs-5">${{ venta.total_venta|add:venta.ajuste_redondeo }}</div>
+        {% else %}
+          <div class="text-secondary small">Total de la venta</div>
+          <div class="fw-bold fs-5">${{ venta.total_venta }}</div>
+        {% endif %}
       </div>
     </div>
     {% if venta.estado_registro == 'ANU' %}

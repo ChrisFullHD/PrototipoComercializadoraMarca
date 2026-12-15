@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% load static %}
+
+{# Notificaciones: detalle del aviso y seguimiento de su estado. #}
+{% block title %}Detalle de notificación | Comercializadora Marca{% endblock %}
+
+{% block extra_css %}
+  <link rel="stylesheet" href="{% static 'css/notificaciones.css' %}" />
+{% endblock %}
+
+{% block content %}
+  <section class="notification-page notification-detail-page">
+    <article class="notification-detail-shell">
+      <header class="notification-detail-hero">
+        <span class="notification-detail-hero-icon" aria-hidden="true">
+          <i class="bi bi-exclamation-triangle-fill"></i>
+        </span>
+        <div class="notification-detail-hero-copy">
+          <p class="notification-eyebrow">Centro de alertas · Detalle</p>
+          <h1>Stock bajo</h1>
+          <p class="notification-detail-product-name">{{ notificacion.nombre_producto }}</p>
+        </div>
+        <div class="notification-detail-badges">
+          {% if notificacion.resuelta_en %}
+            <span class="notification-state is-resolved">
+              <i class="bi bi-check-circle-fill" aria-hidden="true"></i>
+              Stock recuperado
+            </span>
+          {% else %}
+            <span class="notification-state is-unresolved">
+              <i class="bi bi-exclamation-circle-fill" aria-hidden="true"></i>
+              Pendiente
+            </span>
+          {% endif %}
+          <span class="notification-state{% if leida %} is-read{% else %} is-unresolved{% endif %}">
+            {% if leida %}
+              <i class="bi bi-envelope-open-fill" aria-hidden="true"></i>
+              Leída
+            {% else %}
+              <i class="bi bi-envelope-fill" aria-hidden="true"></i>
+              Sin leer
+            {% endif %}
+          </span>
+        </div>
+      </header>
+
+      <section class="notification-detail-metrics" aria-label="Valores de la alerta">
+        <article class="notification-metric">
+          <span class="notification-metric-label">Stock al generarse</span>
+          <p class="notification-metric-value">
+            <strong>{{ notificacion.stock_al_generarse|floatformat:"-4" }}</strong>
+            <span>{% if notificacion.tipo_stock == "PES" %}kg{% else %}unidades{% endif %}</span>
+          </p>
+          <small>Existencias registradas cuando se creó el aviso</small>
+        </article>
+        <article class="notification-metric notification-metric--threshold">
+          <span class="notification-metric-label">Umbral de alerta</span>
+          <p class="notification-metric-value">
+            <strong>{{ notificacion.umbral|floatformat:"-4" }}</strong>
+            <span>{% if notificacion.tipo_stock == "PES" %}kg{% else %}unidades{% endif %}</span>
+          </p>
+          <small>Stock mínimo establecido para este tipo de producto</small>
+        </article>
+      </section>
+
+      <section class="notification-detail-information" aria-label="Información del aviso">
+        <div class="notification-detail-information-item">
+          <span class="notification-detail-information-icon" aria-hidden="true">
+            <i class="bi bi-box-seam"></i>
+          </span>
+          <div>
+            <span class="notification-metric-label">Tipo de stock</span>
+            <strong>{{ notificacion.get_tipo_stock_display }}</strong>
+          </div>
+        </div>
+        <div class="notification-detail-information-item">
+          <span class="notification-detail-information-icon" aria-hidden="true">
+            <i class="bi bi-calendar-event"></i>
+          </span>
+          <div>
+            <span class="notification-metric-label">Aviso generado</span>
+            <strong>{{ notificacion.fecha_hora|date:"d/m/Y" }}</strong>
+            <small>a las {{ notificacion.fecha_hora|time:"H:i" }}</small>
+          </div>
+        </div>
+      </section>
+
+      <section class="notification-detail-timeline" aria-label="Seguimiento de la alerta">
+        {% if notificacion.resuelta_en %}
+          <div class="notification-timeline-entry is-complete">
+            <span class="notification-timeline-marker" aria-hidden="true">
+              <i class="bi bi-check-lg"></i>
+            </span>
+            <div>
+              <strong>Stock recuperado</strong>
+              <p>{{ notificacion.resuelta_en|date:"d/m/Y" }} a las {{ notificacion.resuelta_en|time:"H:i" }}</p>
+            </div>
+          </div>
+        {% else %}
+          <div class="notification-timeline-entry is-pending">
+            <span class="notification-timeline-marker" aria-hidden="true">
+              <i class="bi bi-hourglass-split"></i>
+            </span>
+            <div>
+              <strong>Esperando recuperación del stock</strong>
+              <p>El aviso permanecerá pendiente hasta que el stock alcance el umbral.</p>
+            </div>
+          </div>
+        {% endif %}
+      </section>
+
+      <footer class="notification-detail-footer">
+        <a class="btn btn-outline-secondary" href="{% url 'centro_notificaciones' %}">
+          <i class="bi bi-arrow-left" aria-hidden="true"></i>
+          Volver a notificaciones
+        </a>
+        <div class="notification-detail-footer-actions">
+          {% if notificacion.producto %}
+            <a class="btn btn-primary" href="{% url 'lista_productos' %}">
+              <i class="bi bi-box-seam" aria-hidden="true"></i>
+              Ver listado de productos
+            </a>
+          {% endif %}
+          {% if es_administrador %}
+            <a
+              class="btn btn-outline-danger"
+              href="{% url 'descartar_notificacion' notificacion.pk %}"
+            >
+              <i class="bi bi-archive" aria-hidden="true"></i>
+              Descartar notificación
+            </a>
+          {% endif %}
+        </div>
+      </footer>
+    </article>
+  </section>
+{% endblock %}
