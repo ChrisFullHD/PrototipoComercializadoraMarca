@@ -3,6 +3,8 @@ from django.contrib import messages
 from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
+from django.core.paginator import Paginator
+from django.db.models import Q
 from django.http import HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -81,10 +83,38 @@ def cerrar_sesion(request):
 @login_required
 @administrador_requerido
 def lista_usuarios(request):
+    q = request.GET.get("q", "").strip()
     usuarios = User.objects.select_related("perfil", "perfil__rol").order_by(
         "username"
     )
-    return render(request, "usuarios/usuario_list.html", {"usuarios": usuarios})
+
+    if q:
+        estados = [
+            codigo
+            for codigo, etiqueta in Perfil.Estado.choices
+            if q.lower() in etiqueta.lower() or etiqueta.lower() in q.lower()
+        ]
+        usuarios = usuarios.filter(
+            Q(username__icontains=q)
+            | Q(first_name__icontains=q)
+            | Q(last_name__icontains=q)
+            | Q(email__icontains=q)
+            | Q(perfil__rol__nombre__icontains=q)
+            | Q(perfil__estado__icontains=q)
+            | Q(perfil__estado__in=estados)
+        ).distinct()
+
+    page_obj = Paginator(usuarios, 20).get_page(request.GET.get("page"))
+
+    return render(
+        request,
+        "usuarios/usuario_list.html",
+        {
+            "usuarios": page_obj,
+            "page_obj": page_obj,
+            "q": q,
+        },
+    )
 
 
 @login_required
