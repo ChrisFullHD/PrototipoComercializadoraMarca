@@ -23,6 +23,11 @@ class CustomUserCreationForm(UserCreationForm):
         empty_label=None,
         label="Rol del usuario",
     )
+    estado = forms.ChoiceField(
+        choices=Perfil.Estado.choices,
+        label="Estado",
+        initial=Perfil.Estado.HABILITADO,
+    )
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -39,6 +44,7 @@ class CustomUserCreationForm(UserCreationForm):
             "last_name",
             "username",
             "email",
+            "estado",
             "password1",
             "password2",
         ]
@@ -48,8 +54,15 @@ class CustomUserCreationForm(UserCreationForm):
 
         if commit:
             with transaction.atomic():
+                user.is_active = (
+                    self.cleaned_data["estado"] == Perfil.Estado.HABILITADO
+                )
                 user.save()
-                Perfil.objects.create(user=user, rol=self.cleaned_data["rol"])
+                Perfil.objects.create(
+                    user=user,
+                    rol=self.cleaned_data["rol"],
+                    estado=self.cleaned_data["estado"],
+                )
         return user
 
 
@@ -58,6 +71,10 @@ class CustomUserChangeForm(forms.ModelForm):
         queryset=Rol.objects.order_by("nombre"),
         empty_label=None,
         label="Rol del usuario",
+    )
+    estado = forms.ChoiceField(
+        choices=Perfil.Estado.choices,
+        label="Estado",
     )
     password1 = forms.CharField(
         label="Nueva contraseña",
@@ -75,15 +92,25 @@ class CustomUserChangeForm(forms.ModelForm):
 
     class Meta:
         model = User
-        fields = ["first_name", "last_name", "username", "email"]
+        fields = ["first_name", "last_name", "username", "email", "estado"]
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        perfil = Perfil.objects.filter(user=self.instance).first()
-        if perfil:
-            self.fields["rol"].initial = perfil.rol
+        if self.instance.pk:
+            perfil = Perfil.objects.filter(user=self.instance).first()
+            if perfil:
+                self.fields["rol"].initial = perfil.rol
+                self.fields["estado"].initial = perfil.estado
+            else:
+                self.fields["rol"].initial = (
+                    Rol.objects.filter(nombre="Empleado").first()
+                )
+                self.fields["estado"].initial = Perfil.Estado.HABILITADO
         else:
-            self.fields["rol"].initial = Rol.objects.filter(nombre="Empleado").first()
+            self.fields["rol"].initial = (
+                Rol.objects.filter(nombre="Empleado").first()
+            )
+            self.fields["estado"].initial = Perfil.Estado.HABILITADO
 
     def clean(self):
         cleaned_data = super().clean()
@@ -108,9 +135,15 @@ class CustomUserChangeForm(forms.ModelForm):
                 password1 = self.cleaned_data.get("password1")
                 if password1:
                     user.set_password(password1)
+                user.is_active = (
+                    self.cleaned_data["estado"] == Perfil.Estado.HABILITADO
+                )
                 user.save()
                 Perfil.objects.update_or_create(
                     user=user,
-                    defaults={"rol": self.cleaned_data["rol"]},
+                    defaults={
+                        "rol": self.cleaned_data["rol"],
+                        "estado": self.cleaned_data["estado"],
+                    },
                 )
         return user
