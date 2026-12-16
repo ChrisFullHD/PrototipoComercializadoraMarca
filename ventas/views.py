@@ -23,6 +23,13 @@ class _DatosVentaInvalidos(Exception):
     pass
 
 
+def _es_administrador(user):
+    return Perfil.objects.filter(
+        user=user,
+        rol__nombre='Administrador',
+    ).exists()
+
+
 def _calcular_saldo_fiado(venta_fiada):
     saldo = int(venta_fiada.monto_fiado) - int(venta_fiada.abono_inicial)
     return saldo if saldo > 0 else 0
@@ -136,7 +143,15 @@ def _contexto_formulario_venta(request, fiado_form=None):
     contexto = {
         'productos_unidad': productos_unidad,
         'productos_peso': productos_peso,
-        'medios_pago': Venta.MEDIO_PAGO,
+        'medios_pago': (
+            Venta.MEDIO_PAGO
+            if _es_administrador(request.user)
+            else tuple(
+                (codigo, etiqueta)
+                for codigo, etiqueta in Venta.MEDIO_PAGO
+                if codigo != 'FIA'
+            )
+        ),
         'fecha_minima_vencimiento': timezone.localdate(),
     }
     if fiado_form is not None:
@@ -311,6 +326,11 @@ def _registrar_detalles_y_descontar_stock(venta, producto, tipo_item, cantidad, 
 def lista_ventas(request):
     q = request.GET.get('q', '').strip()
     ventas = Venta.objects.select_related('usuario').prefetch_related('detalles__producto').order_by('-fecha_hora')
+    es_administrador = _es_administrador(request.user)
+    if not es_administrador:
+        ventas = ventas.exclude(medio_pago='FIA').exclude(
+            venta_fiada__isnull=False
+        )
 
     if q:
         medios_pago_coincidentes = [
@@ -336,6 +356,7 @@ def lista_ventas(request):
             'ventas': page_obj,
             'page_obj': page_obj,
             'q': q,
+            'es_administrador': es_administrador,
         },
     )
 
@@ -349,6 +370,13 @@ def detalle_venta(request, pk):
         ),
         pk=pk,
     )
+    es_venta_fiada = (
+        venta.medio_pago == 'FIA'
+        or VentaFiada.objects.filter(venta_id=venta.pk).exists()
+    )
+    if es_venta_fiada and not _es_administrador(request.user):
+        messages.error(request, 'No tienes permisos para consultar ventas fiadas.')
+        return redirect('lista_ventas')
     return render(request, 'ventas/venta_detail.html', {'venta': venta})
 
 
@@ -365,6 +393,10 @@ def registrar_venta(request):
     medios_pago_validos = {codigo for codigo, _ in Venta.MEDIO_PAGO}
     if medio_pago not in medios_pago_validos:
         messages.error(request, 'Selecciona un medio de pago válido.')
+        return redirect('registrar_venta')
+
+    if medio_pago == 'FIA' and not _es_administrador(request.user):
+        messages.error(request, 'Solo un administrador puede registrar ventas fiadas.')
         return redirect('registrar_venta')
 
     es_fiado = medio_pago == 'FIA'
@@ -502,18 +534,16 @@ def registrar_venta(request):
         messages.error(request, str(error))
         return redirect('registrar_venta')
 
-    messages.success(
-        request,
-        f'Venta #{venta.id} registrada correctamente. '
-        f'Total productos: ${venta.total_venta}; '
-        f'ajuste: ${venta.ajuste_redondeo}; '
-        f'total a cobrar: ${venta.total_venta + venta.ajuste_redondeo}.',
-    )
+    messages.success(request, f'Venta #{venta.id} registrada correctamente.')
     return redirect('detalle_venta', pk=venta.id)
 
 
 @login_required
 def lista_ventas_fiadas(request):
+    if not _es_administrador(request.user):
+        messages.error(request, 'Solo un administrador puede consultar ventas fiadas.')
+        return redirect('lista_ventas')
+
     q = request.GET.get('q', '').strip()
     fiadas = VentaFiada.objects.select_related('usuario', 'venta').order_by('-fecha_venta', '-id')
 
@@ -604,6 +634,10 @@ def editar_venta_fiada(request, pk):
 
 @login_required
 def detalle_venta_fiada(request, pk):
+    if not _es_administrador(request.user):
+        messages.error(request, 'Solo un administrador puede consultar ventas fiadas.')
+        return redirect('lista_ventas')
+
     fiada = get_object_or_404(VentaFiada.objects.select_related('usuario', 'venta'), pk=pk)
     saldo_pendiente = _calcular_saldo_fiado(fiada)
     return render(

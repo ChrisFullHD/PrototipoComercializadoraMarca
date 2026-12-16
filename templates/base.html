@@ -82,7 +82,9 @@
               <div class="cm-nav-sublist">
                 <a class="cm-nav-sublink" href="{% url 'lista_ventas' %}">Listado de ventas</a>
                 <a class="cm-nav-sublink" href="{% url 'registrar_venta' %}">Registrar venta</a>
-                <a class="cm-nav-sublink" href="{% url 'lista_ventas_fiadas' %}">Listado de ventas fiadas</a>
+                {% if user.is_authenticated and user.perfil.rol.nombre == 'Administrador' %}
+                  <a class="cm-nav-sublink" href="{% url 'lista_ventas_fiadas' %}">Listado de ventas fiadas</a>
+                {% endif %}
               </div>
             </details>
             {% url 'lista_devoluciones' as lista_devoluciones_url %}
