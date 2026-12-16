@@ -328,9 +328,9 @@ def lista_ventas(request):
     ventas = Venta.objects.select_related('usuario').prefetch_related('detalles__producto').order_by('-fecha_hora')
     es_administrador = _es_administrador(request.user)
     if not es_administrador:
-        ventas = ventas.exclude(medio_pago='FIA').exclude(
-            venta_fiada__isnull=False
-        )
+        ventas = ventas.filter(usuario=request.user).exclude(
+            medio_pago='FIA'
+        ).exclude(venta_fiada__isnull=False)
 
     if q:
         medios_pago_coincidentes = [
@@ -363,13 +363,13 @@ def lista_ventas(request):
 
 @login_required
 def detalle_venta(request, pk):
-    venta = get_object_or_404(
-        Venta.objects.select_related('usuario').prefetch_related(
-            'detalles__producto',
-            'detalles__lote',
-        ),
-        pk=pk,
+    ventas = Venta.objects.select_related('usuario').prefetch_related(
+        'detalles__producto',
+        'detalles__lote',
     )
+    if not _es_administrador(request.user):
+        ventas = ventas.filter(usuario=request.user)
+    venta = get_object_or_404(ventas, pk=pk)
     es_venta_fiada = (
         venta.medio_pago == 'FIA'
         or VentaFiada.objects.filter(venta_id=venta.pk).exists()
