@@ -14,6 +14,7 @@ from notificaciones.services import sincronizar_stock_producto
 from usuarios.decorators import administrador_requerido
 from usuarios.models import Perfil
 
+from manejo_errores.middleware import preserve_error_response
 from validators import barcode_lookup_values
 from .forms import (
     CategoriaForm,
@@ -376,7 +377,7 @@ def detalle_movimiento_inventario(request, pk):
 
 def buscar_producto_codigo(request):
     if request.method != "GET":
-        return HttpResponseNotAllowed(["GET"])
+        return preserve_error_response(HttpResponseNotAllowed(["GET"]))
 
     codigo = request.GET.get("codigo", "").strip()
     try:
