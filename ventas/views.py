@@ -7,7 +7,8 @@ from django.contrib import messages
 from django.db import transaction
 from django.db.models import F, Q, Sum
 from django.utils import timezone
-from inventario.models import Lote, Movimientos_Inventario, Producto
+from inventario.models import Lote, Producto
+from inventario.services import registrar_movimiento, snapshot_instance
 from notificaciones.services import sincronizar_stock_producto
 from usuarios.models import Perfil
 from .models import Venta, Detalle_Venta, VentaFiada
@@ -41,6 +42,7 @@ def _restaurar_stock_venta(venta, perfil):
     productos_afectados = {}
     for detalle in venta.detalles.select_related('producto'):
         lote = Lote.objects.select_for_update().get(pk=detalle.lote_id)
+        valores_previos = snapshot_instance(lote)
         cantidad = (
             Decimal(detalle.cantidad_unidades)
             if detalle.tipo_item == 'UNI'
@@ -51,16 +53,26 @@ def _restaurar_stock_venta(venta, perfil):
             if lote.estado == Lote.EstadoLote.AGOTADO
             else lote.estado
         )
+        cantidad_nueva = Decimal(lote.cantidad_disponible) + cantidad
         Lote.objects.filter(pk=lote.pk).update(
             cantidad_disponible=F('cantidad_disponible') + cantidad,
             estado=nuevo_estado,
         )
-        Movimientos_Inventario.objects.create(
+        valores_nuevos = dict(valores_previos)
+        valores_nuevos.update(
+            cantidad_disponible=format(cantidad_nueva, 'f'),
+            estado=nuevo_estado,
+        )
+        registrar_movimiento(
             perfil=perfil,
-            producto_id=detalle.producto_id,
+            producto=detalle.producto,
             lote=lote,
-            operacion='MOD',
+            operacion='VAN',
             cantidad=cantidad,
+            valores_previos=valores_previos,
+            valores_nuevos=valores_nuevos,
+            origen_tipo='VENTA',
+            origen_id=venta.pk,
         )
         productos_afectados[detalle.producto_id] = detalle.producto
 
@@ -254,7 +266,7 @@ def _registrar_detalles_y_descontar_stock(venta, producto, tipo_item, cantidad, 
             )
             subtotal_restante -= subtotal
 
-        Detalle_Venta.objects.create(
+        detalle = Detalle_Venta.objects.create(
             venta=venta,
             producto=producto,
             lote=lote,
@@ -268,12 +280,28 @@ def _registrar_detalles_y_descontar_stock(venta, producto, tipo_item, cantidad, 
             precio_unitario=precio,
             subtotal=subtotal,
         )
-        Movimientos_Inventario.objects.create(
+        cantidad_anterior = Decimal(lote.cantidad_disponible)
+        cantidad_nueva = cantidad_anterior - cantidad_lote
+        valores_previos = snapshot_instance(lote)
+        valores_nuevos = dict(valores_previos)
+        valores_nuevos.update(
+            cantidad_disponible=format(cantidad_nueva, 'f'),
+            estado=(
+                Lote.EstadoLote.AGOTADO
+                if cantidad_nueva == 0
+                else lote.estado
+            ),
+        )
+        registrar_movimiento(
             perfil=perfil,
             producto=producto,
             lote=lote,
             operacion='VEN',
             cantidad=cantidad_lote,
+            valores_previos=valores_previos,
+            valores_nuevos=valores_nuevos,
+            origen_tipo='DETALLE_VENTA',
+            origen_id=detalle.pk,
         )
     sincronizar_stock_producto(producto)
     return subtotal_total
