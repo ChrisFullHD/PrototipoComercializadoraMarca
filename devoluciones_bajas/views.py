@@ -1,4 +1,5 @@
 from datetime import date
+from decimal import Decimal
 
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
@@ -19,7 +20,8 @@ from .forms import (
 )
 from usuarios.models import Perfil
 from usuarios.decorators import administrador_requerido
-from inventario.models import Lote, Movimientos_Inventario, Producto
+from inventario.models import Lote, Producto
+from inventario.services import registrar_movimiento, snapshot_instance
 from ventas.models import Detalle_Venta, Venta
 from django.contrib.auth.decorators import login_required
 
@@ -220,20 +222,26 @@ def crear_baja(request):
                     if lote.estado == ESTADO_LOTE_INACTIVO:
                         form.add_error('lote', 'Este lote ya está dado de baja.')
                     else:
+                        valores_previos = snapshot_instance(lote)
                         lote.estado = ESTADO_LOTE_INACTIVO
                         lote.save(update_fields=['estado'])
+                        valores_nuevos = snapshot_instance(lote)
                         baja = form.save(commit=False)
                         baja.lote = lote
                         baja.producto = lote.producto
                         baja.motivo = motivo
                         baja.save()
                         perfil = Perfil.objects.filter(user=request.user).first()
-                        Movimientos_Inventario.objects.create(
+                        registrar_movimiento(
                             perfil=perfil,
                             producto=lote.producto,
                             lote=lote,
-                            operacion='CAM',
+                            operacion='LST',
                             cantidad=lote.cantidad_disponible,
+                            valores_previos=valores_previos,
+                            valores_nuevos=valores_nuevos,
+                            origen_tipo='BAJA',
+                            origen_id=baja.pk,
                         )
                         messages.success(
                             request,
@@ -336,23 +344,37 @@ def aceptar_devolucion(request, pk):
             venta.total_venta -= monto_devolucion
             venta.save(update_fields=['total_venta'])
             if lote is not None:
+                valores_previos = snapshot_instance(lote)
                 nuevo_estado = (
                     Lote.EstadoLote.APROBADO
                     if lote.estado == Lote.EstadoLote.AGOTADO
                     else lote.estado
+                )
+                cantidad_nueva = (
+                    Decimal(lote.cantidad_disponible)
+                    + Decimal(cantidad_restituir)
                 )
                 Lote.objects.filter(pk=lote.pk).update(
                     cantidad_disponible=F('cantidad_disponible')
                     + cantidad_restituir,
                     estado=nuevo_estado,
                 )
+                valores_nuevos = dict(valores_previos)
+                valores_nuevos.update(
+                    cantidad_disponible=format(cantidad_nueva, 'f'),
+                    estado=nuevo_estado,
+                )
                 perfil = Perfil.objects.filter(user=request.user).first()
-                Movimientos_Inventario.objects.create(
+                registrar_movimiento(
                     perfil=perfil,
                     producto=devolucion.producto,
                     lote=lote,
-                    operacion='MOD',
+                    operacion='DEV',
                     cantidad=cantidad_restituir,
+                    valores_previos=valores_previos,
+                    valores_nuevos=valores_nuevos,
+                    origen_tipo='DEVOLUCION',
+                    origen_id=devolucion.pk,
                 )
                 devolucion.lote_restitucion = lote
                 devolucion.cantidad_restituida = cantidad_restituir
