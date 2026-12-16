@@ -311,7 +311,7 @@ def lista_productos(request):
 
 
 @login_required
-@login_required
+@administrador_requerido
 def lista_movimientos_inventario(request):
     q = request.GET.get("q", "").strip()
     movimientos = (
@@ -356,6 +356,7 @@ def lista_movimientos_inventario(request):
 
 
 @login_required
+@administrador_requerido
 def detalle_movimiento_inventario(request, pk):
     movimiento = get_object_or_404(
         Movimientos_Inventario.objects.select_related(

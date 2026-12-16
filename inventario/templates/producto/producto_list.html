@@ -17,9 +17,11 @@
       <a href="{% url 'lista_lotes' %}">
         <i class="bi bi-boxes" aria-hidden="true"></i> Lista de lotes
       </a>
-      <a href="{% url 'lista_movimientos_inventario' %}">
-        <i class="bi bi-clock-history" aria-hidden="true"></i> Movimientos de inventario
-      </a>
+      {% if user.is_superuser or user.perfil.rol.nombre == 'Administrador' %}
+        <a href="{% url 'lista_movimientos_inventario' %}">
+          <i class="bi bi-clock-history" aria-hidden="true"></i> Movimientos de inventario
+        </a>
+      {% endif %}
     </nav>
 
     <header class="inventory-heading">
@@ -56,9 +58,11 @@
               <i class="bi bi-search" aria-hidden="true"></i>
             </button>
           </form>
-          <a class="inventory-add-button" href="{% url 'producto_crear' %}">
-            <i class="bi bi-plus-lg" aria-hidden="true"></i> Agregar producto
-          </a>
+          {% if user.is_superuser or user.perfil.rol.nombre == 'Administrador' %}
+            <a class="inventory-add-button" href="{% url 'producto_crear' %}">
+              <i class="bi bi-plus-lg" aria-hidden="true"></i> Agregar producto
+            </a>
+          {% endif %}
         </div>
       </div>
       <div class="inventory-table-wrap">
@@ -76,7 +80,9 @@
               <th scope="col">Venta neta</th>
               <th scope="col">Impuesto</th>
               <th scope="col">Estado</th>
-              <th scope="col">Acciones</th>
+              {% if user.is_superuser or user.perfil.rol.nombre == 'Administrador' %}
+                <th scope="col">Acciones</th>
+              {% endif %}
             </tr>
           </thead>
           <tbody>
@@ -116,27 +122,29 @@
                     <span class="inventory-status-badge inventory-status-inactive">Inactivo</span>
                   {% endif %}
                 </td>
-                <td>
-                  <div class="inventory-row-actions">
-                    <a class="inventory-icon-button" href="{% url 'producto_editar' pk=producto.pk %}" aria-label="Modificar {{ producto.nombre }}" title="Modificar">
-                      <i class="bi bi-pencil" aria-hidden="true"></i>
-                    </a>
-                    <form method="post" action="{% url 'producto_cambiar_estado' pk=producto.pk %}">
-                      {% csrf_token %}
-                      {% if producto.estado == 'ACT' %}
-                        <input type="hidden" name="estado" value="INA" />
-                        <button class="inventory-icon-button inventory-delete-link" type="submit" aria-label="Desactivar {{ producto.nombre }}" title="Desactivar">
-                          <i class="bi bi-toggle-off" aria-hidden="true"></i>
-                        </button>
-                      {% else %}
-                        <input type="hidden" name="estado" value="ACT" />
-                        <button class="inventory-icon-button" type="submit" aria-label="Activar {{ producto.nombre }}" title="Activar">
-                          <i class="bi bi-toggle-on" aria-hidden="true"></i>
-                        </button>
-                      {% endif %}
-                    </form>
-                  </div>
-                </td>
+                {% if user.is_superuser or user.perfil.rol.nombre == 'Administrador' %}
+                  <td>
+                    <div class="inventory-row-actions">
+                      <a class="inventory-icon-button" href="{% url 'producto_editar' pk=producto.pk %}" aria-label="Modificar {{ producto.nombre }}" title="Modificar">
+                        <i class="bi bi-pencil" aria-hidden="true"></i>
+                      </a>
+                      <form method="post" action="{% url 'producto_cambiar_estado' pk=producto.pk %}">
+                        {% csrf_token %}
+                        {% if producto.estado == 'ACT' %}
+                          <input type="hidden" name="estado" value="INA" />
+                          <button class="inventory-icon-button inventory-delete-link" type="submit" aria-label="Desactivar {{ producto.nombre }}" title="Desactivar">
+                            <i class="bi bi-toggle-off" aria-hidden="true"></i>
+                          </button>
+                        {% else %}
+                          <input type="hidden" name="estado" value="ACT" />
+                          <button class="inventory-icon-button" type="submit" aria-label="Activar {{ producto.nombre }}" title="Activar">
+                            <i class="bi bi-toggle-on" aria-hidden="true"></i>
+                          </button>
+                        {% endif %}
+                      </form>
+                    </div>
+                  </td>
+                {% endif %}
               </tr>
             {% empty %}
               <tr>
