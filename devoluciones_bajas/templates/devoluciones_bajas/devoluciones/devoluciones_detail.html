@@ -61,8 +61,10 @@
 
     <div class="detail-actions">
       <a class="btn btn-secondary-action" href="{% url 'lista_devoluciones' %}">Volver al listado</a>
+      {% if user.is_superuser or user.perfil.rol.nombre == 'Administrador' %}
       {% if object.estado == "PEN" %}
       <a class="btn btn-danger-action" href="{% url 'eliminar_devolucion' object.pk %}">Eliminar devolución</a>
+      {% endif %}
       {% endif %}
     </div>
   </section>
