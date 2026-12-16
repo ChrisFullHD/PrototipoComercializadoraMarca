@@ -9,6 +9,7 @@ from django.urls import reverse
 from django.utils import timezone
 from openpyxl import load_workbook
 
+from devoluciones_bajas.models import Devolucion
 from inventario.models import Categoria, Lote, Producto
 from usuarios.models import Perfil, Rol
 from ventas.models import Detalle_Venta, Venta
@@ -107,6 +108,78 @@ class ReportesTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context['cantidad_ventas'], 1)
         self.assertEqual(response.context['total_ventas'], 1000)
+
+    def test_panel_gains_deduct_accepted_returns_and_restore_restocked_cost(self):
+        self.client.force_login(self.admin)
+        devolucion = Devolucion.objects.create(
+            detalle_venta=Detalle_Venta.objects.get(venta=self.sale),
+            cantidad=1,
+            motivo='Producto defectuoso',
+        )
+
+        pending_response = self.client.get(reverse('panel_estadisticas'))
+        self.assertEqual(pending_response.context['ganancia_estimada'], Decimal('400'))
+
+        devolucion.estado = Devolucion.EstadoDevolucion.ACEPTADA
+        devolucion.save(update_fields=['estado'])
+        Venta.objects.filter(pk=self.sale.pk).update(total_venta=0)
+
+        accepted_response = self.client.get(reverse('panel_estadisticas'))
+        self.assertEqual(accepted_response.context['total_ventas'], 0)
+        self.assertEqual(accepted_response.context['ganancia_estimada'], Decimal('-600'))
+
+        devolucion.cantidad_restituida = 1
+        devolucion.save(update_fields=['cantidad_restituida'])
+        restocked_response = self.client.get(reverse('panel_estadisticas'))
+        self.assertEqual(restocked_response.context['ganancia_estimada'], Decimal('0'))
+
+    def test_paginated_statistics_lists_show_at_most_ten_results(self):
+        for index in range(10):
+            Venta.objects.create(
+                usuario=self.admin,
+                medio_pago='EFE',
+                total_venta=100 + index,
+            )
+            producto = Producto.objects.create(
+                codigo_barras=f'PAG-{index}',
+                nombre=f'Producto paginado {index}',
+                categoria=self.product.categoria,
+                tipo_venta=Producto.TipoVenta.UNIDAD,
+                tipo_impuesto=Producto.TipoImpuesto.IVA_0,
+            )
+            lote = Lote.objects.create(
+                producto=producto,
+                numero_lote=f'LOTE-PAG-{index}',
+                cantidad_inicial=Decimal('12.0000'),
+                cantidad_disponible=Decimal('12.0000'),
+            )
+            Detalle_Venta.objects.create(
+                venta=self.sale,
+                producto=producto,
+                lote=lote,
+                tipo_item='UNI',
+                cantidad_unidades=1,
+                precio_unitario=100,
+                subtotal=100,
+            )
+
+        self.client.force_login(self.admin)
+        route_names = (
+            ('ventas_totales', 'ventas'),
+            ('productos_mayor_rotacion', 'productos'),
+            ('stock_productos', 'productos'),
+        )
+        for route_name, context_key in route_names:
+            with self.subTest(route=route_name):
+                first_page = self.client.get(reverse(route_name))
+                second_page = self.client.get(reverse(route_name), {'page': 2})
+
+                self.assertEqual(first_page.context['page_obj'].number, 1)
+                self.assertEqual(len(first_page.context[context_key]), 10)
+                self.assertEqual(second_page.context['page_obj'].number, 2)
+                self.assertEqual(len(second_page.context[context_key]), 1)
+                self.assertContains(first_page, 'Página 1 de 2')
+                self.assertContains(second_page, 'Página 2 de 2')
 
     def test_csv_export_uses_selected_sales_period(self):
         older_sale = Venta.objects.create(

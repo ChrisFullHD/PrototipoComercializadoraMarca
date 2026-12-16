@@ -1,0 +1,29 @@
+{% load static %}
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ error_title }} | Comercializadora Marca</title>
+    <link rel="stylesheet" href="{% static 'css/base.css' %}">
+    <link rel="stylesheet" href="{% static 'css/base_error.css' %}">
+  </head>
+  <body>
+    <main class="cm-error-page">
+      <section class="cm-error-card" role="alert" aria-labelledby="error-title">
+        <div class="cm-error-brand" aria-label="Comercializadora Marca">
+          <span class="cm-error-brand-mark" aria-hidden="true">M</span>
+          <span class="cm-error-brand-name">
+            <span>COMERCIALIZADORA</span>
+            <strong>MARCA</strong>
+          </span>
+        </div>
+        <p class="cm-error-label">No se pudo completar la solicitud</p>
+        <h1 id="error-title">{{ error_title }}</h1>
+        <p class="cm-error-message">{{ error_message }}</p>
+        <small class="cm-error-code">({{ error_code }})</small>
+        <a class="cm-error-home" href="/">Volver al inicio</a>
+      </section>
+    </main>
+  </body>
+</html>
