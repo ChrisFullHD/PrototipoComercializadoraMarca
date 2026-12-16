@@ -107,10 +107,8 @@
   </section>
 
   <p class="sales-margin-note">
-    Margen calculado con el costo de compra registrado actualmente; no descuenta gastos operativos ni impuestos.
-    {% if detalles_sin_costo %}
-      Hay {{ detalles_sin_costo }} detalle(s) por peso sin un peso de producto válido; no se muestra el margen para evitar un resultado incompleto.
-    {% endif %}
+    Margen estimado usando ventas netas (sin IVA, según el impuesto del producto) y el
+    costo de compra neto registrado actualmente. No descuenta gastos operativos ni otros costos.
   </p>
 
   <section class="sales-detail-panel" aria-labelledby="sales-detail-title">
@@ -153,6 +151,29 @@
         </tbody>
       </table>
     </div>
+    {% if page_obj.paginator.num_pages > 1 %}
+    <nav aria-label="Paginación de ventas">
+      <ul class="pagination justify-content-center mt-3 mb-0">
+        <li class="page-item{% if not page_obj.has_previous %} disabled{% endif %}">
+          {% if page_obj.has_previous %}
+          <a class="page-link" href="?{% if periodo == 'dia' and filtro_activo %}fecha={{ filtro_activo|date:'Y-m-d' }}&amp;{% elif periodo == 'mes' and filtro_activo %}mes={{ filtro_activo|date:'Y-m' }}&amp;{% elif periodo == 'anio' and filtro_activo %}anio={{ filtro_activo }}&amp;{% endif %}page={{ page_obj.previous_page_number }}" aria-label="Página anterior">Anterior</a>
+          {% else %}
+          <span class="page-link">Anterior</span>
+          {% endif %}
+        </li>
+        <li class="page-item disabled" aria-current="page">
+          <span class="page-link">Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>
+        </li>
+        <li class="page-item{% if not page_obj.has_next %} disabled{% endif %}">
+          {% if page_obj.has_next %}
+          <a class="page-link" href="?{% if periodo == 'dia' and filtro_activo %}fecha={{ filtro_activo|date:'Y-m-d' }}&amp;{% elif periodo == 'mes' and filtro_activo %}mes={{ filtro_activo|date:'Y-m' }}&amp;{% elif periodo == 'anio' and filtro_activo %}anio={{ filtro_activo }}&amp;{% endif %}page={{ page_obj.next_page_number }}" aria-label="Página siguiente">Siguiente</a>
+          {% else %}
+          <span class="page-link">Siguiente</span>
+          {% endif %}
+        </li>
+      </ul>
+    </nav>
+    {% endif %}
   </section>
 </section>
 {% endblock %}

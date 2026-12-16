@@ -1,11 +1,14 @@
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import ProtectedError
+from django.db import transaction
+from django.core.paginator import Paginator
+from django.db.models import ProtectedError, Q
 from django.db.models.deletion import RestrictedError
 from django.http import HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, redirect, render
 
+from notificaciones.services import sincronizar_stock_producto
 from usuarios.decorators import administrador_requerido
 
 from validators import barcode_lookup_values
@@ -32,6 +35,16 @@ def _render_form(
     help_section=None,
     help_titulo=None,
 ):
+    tipo_venta_anterior = (
+        instance.tipo_venta
+        if isinstance(instance, Producto) and instance.pk
+        else None
+    )
+    producto_anterior_id = (
+        instance.producto_id
+        if isinstance(instance, Lote) and instance.pk
+        else None
+    )
     form = form_class(
         request.POST or None,
         request.FILES or None,
@@ -39,7 +52,22 @@ def _render_form(
     )
     if request.method == "POST":
         if form.is_valid():
-            form.save()
+            with transaction.atomic():
+                obj = form.save()
+                if isinstance(obj, Lote):
+                    # Notificaciones: sincroniza el stock al guardar o mover un lote
+                    producto_ids = {obj.producto_id}
+                    if producto_anterior_id is not None:
+                        producto_ids.add(producto_anterior_id)
+                    for producto in Producto.objects.filter(pk__in=producto_ids):
+                        sincronizar_stock_producto(producto)
+                elif (
+                    isinstance(obj, Producto)
+                    and tipo_venta_anterior is not None
+                    and tipo_venta_anterior != obj.tipo_venta
+                ):
+                    # Notificaciones: actualiza el aviso si cambia el tipo de venta.
+                    sincronizar_stock_producto(obj)
             messages.success(request, f"{page_title} correctamente.")
             return redirect(cancel_url)
 
@@ -99,14 +127,59 @@ def _confirm_delete(
 
 @login_required
 def lista_productos(request):
-    context = {
-        "productos": (
-            Producto.objects.select_related("categoria")
-            .prefetch_related("lotes")
-            .order_by("nombre")
-        ),
-    }
-    return render(request, "producto/producto_list.html", context)
+    q = request.GET.get("q", "").strip()
+    productos = (
+        Producto.objects.select_related("categoria")
+        .prefetch_related("lotes")
+        .order_by("nombre")
+    )
+
+    if q:
+        modalidades = [
+            codigo
+            for codigo, etiqueta in Producto.TipoVenta.choices
+            if q.lower() in etiqueta.lower() or etiqueta.lower() in q.lower()
+        ]
+        conservaciones = [
+            codigo
+            for codigo, etiqueta in Producto.TipoConservacion.choices
+            if q.lower() in etiqueta.lower() or etiqueta.lower() in q.lower()
+        ]
+        impuestos = [
+            codigo
+            for codigo, etiqueta in Producto.TipoImpuesto.choices
+            if q.lower() in etiqueta.lower() or etiqueta.lower() in q.lower()
+        ]
+        estados = [
+            codigo
+            for codigo, etiqueta in Producto.EstadoProducto.choices
+            if q.lower() in etiqueta.lower() or etiqueta.lower() in q.lower()
+        ]
+        productos = productos.filter(
+            Q(nombre__icontains=q)
+            | Q(codigo_barras__icontains=q)
+            | Q(categoria__nombre__icontains=q)
+            | Q(tipo_venta__icontains=q)
+            | Q(tipo_venta__in=modalidades)
+            | Q(tipo_conservacion__icontains=q)
+            | Q(tipo_conservacion__in=conservaciones)
+            | Q(tipo_impuesto__icontains=q)
+            | Q(tipo_impuesto__in=impuestos)
+            | Q(estado__icontains=q)
+            | Q(estado__in=estados)
+        ).distinct()
+
+    page_obj = Paginator(productos, 20).get_page(request.GET.get("page"))
+
+    return render(
+        request,
+        "producto/producto_list.html",
+        {
+            "productos": page_obj,
+            "page_obj": page_obj,
+            "q": q,
+        },
+    )
 
 
 @login_required
@@ -209,8 +282,23 @@ def cambiar_estado_producto(request, pk):
 
 @login_required
 def lista_categorias(request):
-    categorias = Categoria.objects.all()
-    return render(request, "categoria/categoria_list.html", {"categorias": categorias})
+    q = request.GET.get("q", "").strip()
+    categorias = Categoria.objects.all().order_by("nombre")
+
+    if q:
+        categorias = categorias.filter(nombre__icontains=q)
+
+    page_obj = Paginator(categorias, 20).get_page(request.GET.get("page"))
+
+    return render(
+        request,
+        "categoria/categoria_list.html",
+        {
+            "categorias": page_obj,
+            "page_obj": page_obj,
+            "q": q,
+        },
+    )
 
 
 @login_required
@@ -258,8 +346,41 @@ def eliminar_categoria(request, pk):
 
 @login_required
 def lista_lotes(request):
-    lotes = Lote.objects.select_related("producto", "proveedor").all()
-    return render(request, "lote/lote_list.html", {"lotes": lotes})
+    q = request.GET.get("q", "").strip()
+    lotes = (
+        Lote.objects.select_related("producto", "proveedor")
+        .all()
+        .order_by("-fecha_ingreso", "-pk")
+    )
+
+    if q:
+        estados = [
+            codigo
+            for codigo, etiqueta in Lote.EstadoLote.choices
+            if q.lower() in etiqueta.lower() or etiqueta.lower() in q.lower()
+        ]
+        lotes = lotes.filter(
+            Q(numero_lote__icontains=q)
+            | Q(producto__nombre__icontains=q)
+            | Q(producto__codigo_barras__icontains=q)
+            | Q(proveedor__nombre_fantasia__icontains=q)
+            | Q(proveedor__razon_social__icontains=q)
+            | Q(proveedor__rut__icontains=q)
+            | Q(estado__icontains=q)
+            | Q(estado__in=estados)
+        ).distinct()
+
+    page_obj = Paginator(lotes, 20).get_page(request.GET.get("page"))
+
+    return render(
+        request,
+        "lote/lote_list.html",
+        {
+            "lotes": page_obj,
+            "page_obj": page_obj,
+            "q": q,
+        },
+    )
 
 
 @login_required

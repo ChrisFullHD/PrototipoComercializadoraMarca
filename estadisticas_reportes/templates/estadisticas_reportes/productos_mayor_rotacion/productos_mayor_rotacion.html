@@ -13,7 +13,7 @@
     <div>
       <p class="module-label">Control de inventario</p>
       <h1 id="rotation-title">Productos con mayor rotación</h1>
-      <p>Consulta los productos con mayor frecuencia de venta y optimiza las reposiciones.</p>
+      <p>Consulta las unidades y los kilos vendidos para optimizar las reposiciones.</p>
     </div>
 
     <a class="btn rotation-secondary-button" href="/estadisticas/">
@@ -44,6 +44,7 @@
             <th scope="col">Producto</th>
             <th scope="col">Categoría</th>
             <th scope="col" class="text-center">Unidades vendidas</th>
+            <th scope="col" class="text-center">Kg vendidos</th>
           </tr>
         </thead>
         <tbody>
@@ -56,10 +57,13 @@
             <td class="text-center">
               {{ producto.unidades_vendidas|default:"0" }}
             </td>
+            <td class="text-center">
+              {{ producto.kilos_vendidos|default:"0" }}
+            </td>
           </tr>
           {% empty %}
           <tr id="empty-state">
-            <td colspan="4">
+            <td colspan="5">
               <div class="empty-state">
                 <i class="bi bi-box-seam" aria-hidden="true"></i>
                 <h2>No hay datos de rotación</h2>
@@ -71,6 +75,30 @@
         </tbody>
       </table>
     </div>
+
+    {% if page_obj.paginator.num_pages > 1 %}
+    <nav aria-label="Paginación de productos con mayor rotación">
+      <ul class="pagination justify-content-center mt-3 mb-0">
+        <li class="page-item{% if not page_obj.has_previous %} disabled{% endif %}">
+          {% if page_obj.has_previous %}
+          <a class="page-link" href="?page={{ page_obj.previous_page_number }}" aria-label="Página anterior">Anterior</a>
+          {% else %}
+          <span class="page-link">Anterior</span>
+          {% endif %}
+        </li>
+        <li class="page-item disabled" aria-current="page">
+          <span class="page-link">Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>
+        </li>
+        <li class="page-item{% if not page_obj.has_next %} disabled{% endif %}">
+          {% if page_obj.has_next %}
+          <a class="page-link" href="?page={{ page_obj.next_page_number }}" aria-label="Página siguiente">Siguiente</a>
+          {% else %}
+          <span class="page-link">Siguiente</span>
+          {% endif %}
+        </li>
+      </ul>
+    </nav>
+    {% endif %}
 
     <p id="rotation-empty-state" class="rotation-empty-state d-none" role="status">
       No existen productos que coincidan con la búsqueda.

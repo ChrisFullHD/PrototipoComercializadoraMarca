@@ -84,15 +84,9 @@
   </section>
 
   <p class="report-margin-note">
-    El margen es una estimación basada en el costo de compra registrado; no descuenta gastos operativos ni impuestos.
+    Margen estimado usando ventas netas (sin IVA, según el impuesto del producto) y el
+    costo de compra neto registrado actualmente. No descuenta gastos operativos ni otros costos.
   </p>
-
-  {% if detalles_sin_costo %}
-  <p class="report-warning" role="status">
-    {{ detalles_sin_costo }} ítem(s) vendido(s) por peso no tienen un peso de referencia válido en el producto.
-    Como resultado, el costo de esos ítems y el margen completo no se pueden calcular.
-  </p>
-  {% endif %}
 
   <section class="report-cards" aria-label="Reportes disponibles">
     <article class="report-card">

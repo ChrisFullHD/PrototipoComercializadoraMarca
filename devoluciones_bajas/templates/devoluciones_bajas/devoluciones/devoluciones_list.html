@@ -21,7 +21,7 @@ Comercializadora Marca{% endblock %} {% block extra_css %}
   <section class="records-panel" aria-label="Listado de devoluciones">
     <div class="records-toolbar">
       <p class="records-count">
-        <strong>{{ object_list|length|default:0 }}</strong>
+        <strong>{{ page_obj.paginator.count }}</strong>
         registros encontrados
       </p>
       <label class="search-box" for="devolucion-search">
@@ -41,38 +41,46 @@ Comercializadora Marca{% endblock %} {% block extra_css %}
         <thead>
           <tr>
             <th scope="col">Registro</th>
+            <th scope="col">Venta</th>
             <th scope="col">Producto</th>
+            <th scope="col">Cantidad</th>
+            <th scope="col">Estado</th>
             <th scope="col">Motivo</th>
             <th scope="col">Fecha</th>
-            <th scope="col" class="text-end">Acción</th>
+            <th scope="col" class="text-end">Acciones</th>
           </tr>
         </thead>
         <tbody>
           {% for object in object_list %}
           <tr
             class="record-row"
-            data-search="{{ object.pk }} {{ object.producto }} {{ object.motivo }} {{ object.fecha }}"
+            data-search="{{ object.pk }} {{ object.venta_id }} {{ object.producto }} {{ object.motivo }} {{ object.fecha }}"
           >
             <td>
               <span class="record-number"
                 >DEV-{{ object.pk|stringformat:"05d" }}</span
               >
             </td>
+            <td>{% if object.venta_id %}#{{ object.venta_id }}{% else %}-{% endif %}</td>
             <td><strong>{{ object.producto|default:"-" }}</strong></td>
+            <td>{{ object.cantidad|default:"-" }}</td>
+            <td>{{ object.get_estado_display|default:"-" }}</td>
             <td>{{ object.motivo|default:"Sin motivo registrado" }}</td>
             <td>{{ object.fecha|date:"d/m/Y"|default:"-" }}</td>
             <td class="text-end">
-              <a
-                class="btn detail-button"
-                href="{% url 'detalle_devolucion' object.pk %}"
-              >
+              <a class="btn detail-button" href="{% url 'detalle_devolucion' object.pk %}">
                 Ver detalle
               </a>
+              {% if object.estado == "PEN" and object.detalle_venta_id %}
+              <a class="btn btn-primary-action" href="{% url 'aceptar_devolucion' object.pk %}">
+                Aceptar
+              </a>
+              {% endif %}
             </td>
           </tr>
           {% empty %}
           <tr id="empty-state">
-            <td colspan="5">
+            <td colspan="8">
               <div class="empty-state">
                 <i class="bi bi-arrow-return-left" aria-hidden="true"></i>
                 <h2>No hay devoluciones registradas</h2>
@@ -84,6 +92,30 @@ Comercializadora Marca{% endblock %} {% block extra_css %}
         </tbody>
       </table>
     </div>
+
+    {% if page_obj.paginator.num_pages > 1 %}
+    <nav aria-label="Paginación de devoluciones">
+      <ul class="pagination justify-content-center mt-3 mb-0">
+        <li class="page-item{% if not page_obj.has_previous %} disabled{% endif %}">
+          {% if page_obj.has_previous %}
+          <a class="page-link" href="?page={{ page_obj.previous_page_number }}" aria-label="Página anterior">Anterior</a>
+          {% else %}
+          <span class="page-link">Anterior</span>
+          {% endif %}
+        </li>
+        <li class="page-item disabled" aria-current="page">
+          <span class="page-link">Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>
+        </li>
+        <li class="page-item{% if not page_obj.has_next %} disabled{% endif %}">
+          {% if page_obj.has_next %}
+          <a class="page-link" href="?page={{ page_obj.next_page_number }}" aria-label="Página siguiente">Siguiente</a>
+          {% else %}
+          <span class="page-link">Siguiente</span>
+          {% endif %}
+        </li>
+      </ul>
+    </nav>
+    {% endif %}
 
     <p id="search-empty-state" class="search-empty-state d-none" role="status">
       No existen devoluciones que coincidan con la búsqueda.

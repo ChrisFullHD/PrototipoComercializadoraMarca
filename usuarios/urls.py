@@ -8,5 +8,9 @@ urlpatterns = [
     path("", views.lista_usuarios, name="lista_usuarios"),
     path("nuevo/", views.crear_usuario, name="crear_usuario"),
     path("<int:pk>/editar/", views.editar_usuario, name="editar_usuario"),
-    path("<int:pk>/eliminar/", views.eliminar_usuario, name="eliminar_usuario"),
+    path(
+        "<int:pk>/estado/",
+        views.cambiar_estado_usuario,
+        name="cambiar_estado_usuario",
+    ),
 ]

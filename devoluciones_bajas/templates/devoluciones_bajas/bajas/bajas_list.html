@@ -18,7 +18,7 @@
   <section class="records-panel" aria-label="Listado de bajas">
     <div class="records-toolbar">
       <p class="records-count">
-        <strong>{{ object_list|length|default:0 }}</strong>
+        <strong>{{ page_obj.paginator.count }}</strong>
         registros encontrados
       </p>
       <label class="search-box" for="baja-search">
@@ -39,6 +39,7 @@
           <tr>
             <th scope="col">Registro</th>
             <th scope="col">Producto</th>
+            <th scope="col">Lote</th>
             <th scope="col">Motivo</th>
             <th scope="col">Fecha</th>
             <th scope="col" class="text-end">Acción</th>
@@ -56,6 +57,7 @@
               >
             </td>
             <td><strong>{{ object.producto|default:"-" }}</strong></td>
+            <td>{% if object.lote_id %}{{ object.lote.numero_lote }}{% else %}-{% endif %}</td>
             <td>{{ object.motivo|default:"Sin motivo registrado" }}</td>
             <td>{{ object.fecha|date:"d/m/Y"|default:"-" }}</td>
             <td class="text-end">
@@ -69,7 +71,7 @@
           </tr>
           {% empty %}
           <tr id="empty-state">
-            <td colspan="5">
+            <td colspan="6">
               <div class="empty-state">
                 <i class="bi bi-dash-circle" aria-hidden="true"></i>
                 <h2>No hay bajas registradas</h2>
@@ -81,6 +83,30 @@
         </tbody>
       </table>
     </div>
+
+    {% if page_obj.paginator.num_pages > 1 %}
+    <nav aria-label="Paginación de bajas">
+      <ul class="pagination justify-content-center mt-3 mb-0">
+        <li class="page-item{% if not page_obj.has_previous %} disabled{% endif %}">
+          {% if page_obj.has_previous %}
+          <a class="page-link" href="?page={{ page_obj.previous_page_number }}" aria-label="Página anterior">Anterior</a>
+          {% else %}
+          <span class="page-link">Anterior</span>
+          {% endif %}
+        </li>
+        <li class="page-item disabled" aria-current="page">
+          <span class="page-link">Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}</span>
+        </li>
+        <li class="page-item{% if not page_obj.has_next %} disabled{% endif %}">
+          {% if page_obj.has_next %}
+          <a class="page-link" href="?page={{ page_obj.next_page_number }}" aria-label="Página siguiente">Siguiente</a>
+          {% else %}
+          <span class="page-link">Siguiente</span>
+          {% endif %}
+        </li>
+      </ul>
+    </nav>
+    {% endif %}
 
     <p id="search-empty-state" class="search-empty-state d-none" role="status">
       No existen bajas que coincidan con la búsqueda.

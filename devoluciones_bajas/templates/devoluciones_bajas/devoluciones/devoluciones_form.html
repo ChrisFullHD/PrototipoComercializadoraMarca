@@ -13,19 +13,51 @@
     <div>
       <p class="module-label">Devoluciones de productos</p>
       <h1 id="devolucion-create-title">Registrar devolución</h1>
-      <p>Seleccione el producto y registre el motivo de la devolución.</p>
+      <p>Seleccione la venta y el producto que desea devolver, indique la cantidad y el motivo.</p>
     </div>
   </header>
 
   <section class="form-panel">
-    <form method="post">
+    <form
+      method="post"
+      data-productos-url="{% url 'productos_de_venta_devolucion' 0 %}"
+      data-ventas-url="{% url 'buscar_ventas_devolucion' %}"
+    >
       {% csrf_token %}
       {{ form.non_field_errors }}
+
+      <div class="inventory-form-field">
+        <label for="filtro-fecha-venta">Filtrar ventas por fecha</label>
+        <input id="filtro-fecha-venta" class="form-control" type="date">
+      </div>
+      <div class="inventory-form-field">
+        <label for="filtro-producto-venta">Filtrar por nombre de producto</label>
+        <input
+          id="filtro-producto-venta"
+          class="form-control"
+          type="search"
+          placeholder="Escriba el nombre del producto"
+        >
+      </div>
+      <div class="detail-actions">
+        <button id="buscar-ventas" class="btn btn-secondary-action" type="button">
+          Buscar ventas
+        </button>
+        <button id="limpiar-filtros-ventas" class="btn btn-secondary-action" type="button">
+          Limpiar filtros
+        </button>
+      </div>
+      <small id="ventas-filtro-status" class="text-muted" aria-live="polite"></small>
 
       {% for field in form %}
       <div class="inventory-form-field">
         {{ field.label_tag }}
         {{ field }}
+        {% if field.name == "detalle_venta" %}
+        <small id="detalle-venta-status" class="text-muted" aria-live="polite">
+          Seleccione una venta para cargar sus productos disponibles para devolución.
+        </small>
+        {% endif %}
         {% if field.errors %}
         <div class="text-danger">{{ field.errors }}</div>
         {% endif %}
@@ -48,19 +80,137 @@
   (function () {
     const motivo = document.querySelector("#id_motivo");
     const personalizado = document.querySelector("#id_motivo_personalizado");
-    if (!motivo || !personalizado) return;
+    if (motivo && personalizado) {
+      const campo = personalizado.closest(".inventory-form-field");
 
-    const campo = personalizado.closest(".inventory-form-field");
+      function actualizarCampo() {
+        const mostrar = motivo.value === "Otro";
+        if (campo) campo.hidden = !mostrar;
+        personalizado.required = mostrar;
+        if (!mostrar) personalizado.value = "";
+      }
 
-    function actualizarCampo() {
-      const mostrar = motivo.value === "Otro";
-      if (campo) campo.hidden = !mostrar;
-      personalizado.required = mostrar;
-      if (!mostrar) personalizado.value = "";
+      motivo.addEventListener("change", actualizarCampo);
+      actualizarCampo();
     }
 
-    motivo.addEventListener("change", actualizarCampo);
-    actualizarCampo();
+    const form = document.querySelector("form[data-productos-url]");
+    const venta = document.querySelector("#id_venta");
+    const detalle = document.querySelector("#id_detalle_venta");
+    const estado = document.querySelector("#detalle-venta-status");
+    const fechaFiltro = document.querySelector("#filtro-fecha-venta");
+    const productoFiltro = document.querySelector("#filtro-producto-venta");
+    const buscarVentas = document.querySelector("#buscar-ventas");
+    const limpiarFiltros = document.querySelector("#limpiar-filtros-ventas");
+    const estadoFiltro = document.querySelector("#ventas-filtro-status");
+    if (
+      !form || !venta || !detalle || !estado || !fechaFiltro ||
+      !productoFiltro || !buscarVentas || !limpiarFiltros || !estadoFiltro
+    ) return;
+
+    function mostrarPlaceholder(mensaje) {
+      detalle.replaceChildren(new Option("Seleccione un producto", ""));
+      detalle.disabled = true;
+      estado.textContent = mensaje;
+    }
+
+    venta.addEventListener("change", async function () {
+      if (!venta.value) {
+        mostrarPlaceholder("Seleccione una venta para cargar sus productos disponibles para devolución.");
+        return;
+      }
+
+      mostrarPlaceholder("Cargando productos...");
+      const url = form.dataset.productosUrl.replace("/0/", `/${venta.value}/`);
+      try {
+        const response = await fetch(url, {
+          headers: { "Accept": "application/json" },
+          credentials: "same-origin"
+        });
+        if (!response.ok) throw new Error("No se pudieron cargar los productos.");
+
+        const data = await response.json();
+        if (data.productos.length === 0) {
+          mostrarPlaceholder("Esta venta no tiene productos disponibles para devolver.");
+          return;
+        }
+
+        detalle.replaceChildren(new Option("Seleccione un producto", ""));
+        data.productos.forEach(function (producto) {
+          detalle.add(new Option(producto.label, producto.id));
+        });
+        detalle.disabled = false;
+        estado.textContent = "Seleccione el producto que desea devolver.";
+      } catch (error) {
+        mostrarPlaceholder("No se pudieron cargar los productos. Intente nuevamente.");
+        console.error(error);
+      }
+    });
+
+    async function filtrarVentas() {
+      const parametros = new URLSearchParams();
+      if (fechaFiltro.value) parametros.set("fecha", fechaFiltro.value);
+      if (productoFiltro.value.trim()) {
+        parametros.set("producto", productoFiltro.value.trim());
+      }
+
+      buscarVentas.disabled = true;
+      limpiarFiltros.disabled = true;
+      estadoFiltro.textContent = "Buscando ventas...";
+      try {
+        const url = `${form.dataset.ventasUrl}?${parametros.toString()}`;
+        const response = await fetch(url, {
+          headers: { "Accept": "application/json" },
+          credentials: "same-origin"
+        });
+        if (!response.ok) throw new Error("No se pudieron buscar las ventas.");
+
+        const data = await response.json();
+        const ventaSeleccionada = venta.value;
+        const ventaSigueDisponible = data.ventas.some(function (item) {
+          return String(item.id) === ventaSeleccionada;
+        });
+        const opciones = [new Option("Seleccione una venta", "")];
+        data.ventas.forEach(function (item) {
+          opciones.push(new Option(item.label, item.id));
+        });
+        venta.replaceChildren(...opciones);
+        venta.disabled = data.ventas.length === 0;
+
+        if (ventaSigueDisponible) {
+          venta.value = ventaSeleccionada;
+        } else {
+          venta.value = "";
+          if (ventaSeleccionada) venta.dispatchEvent(new Event("change"));
+        }
+
+        estadoFiltro.textContent = data.ventas.length
+          ? `Se encontraron ${data.ventas.length} venta(s).`
+          : "No se encontraron ventas con esos filtros.";
+      } catch (error) {
+        estadoFiltro.textContent = "No se pudieron buscar las ventas. Intente nuevamente.";
+        console.error(error);
+      } finally {
+        buscarVentas.disabled = false;
+        limpiarFiltros.disabled = false;
+      }
+    }
+
+    buscarVentas.addEventListener("click", filtrarVentas);
+    limpiarFiltros.addEventListener("click", function () {
+      fechaFiltro.value = "";
+      productoFiltro.value = "";
+      filtrarVentas();
+    });
+
+    if (!venta.value) {
+      mostrarPlaceholder("Seleccione una venta para cargar sus productos disponibles para devolución.");
+    } else if (detalle.options.length <= 1) {
+      venta.dispatchEvent(new Event("change"));
+    } else {
+      detalle.disabled = false;
+      estado.textContent = "Seleccione el producto que desea devolver.";
+    }
   })();
 </script>
 {% endblock %}

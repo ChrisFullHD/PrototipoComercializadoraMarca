@@ -1,4 +1,3 @@
-from django import forms
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login, logout
@@ -14,6 +13,7 @@ from .forms import (
     CustomUserCreationForm,
 )
 from .decorators import administrador_requerido
+from .models import Perfil
 
 
 def inicio_sitio(request):
@@ -51,14 +51,22 @@ def iniciar_sesion(request):
     ).strip()
     form = CustomAuthenticationForm(request, data=request.POST or None)
     if request.method == "POST" and form.is_valid():
-        login(request, form.get_user())
-        if not url_has_allowed_host_and_scheme(
-            next_url,
-            allowed_hosts={request.get_host()},
-            require_https=request.is_secure(),
+        usuario = form.get_user()
+        perfil = getattr(usuario, "perfil", None)
+        if not usuario.is_active or (
+            perfil is not None
+            and perfil.estado == Perfil.Estado.DESHABILITADO
         ):
-            next_url = settings.LOGIN_REDIRECT_URL
-        return redirect(next_url)
+            form.add_error(None, "Esta cuenta está deshabilitada.")
+        else:
+            login(request, usuario)
+            if not url_has_allowed_host_and_scheme(
+                next_url,
+                allowed_hosts={request.get_host()},
+                require_https=request.is_secure(),
+            ):
+                next_url = settings.LOGIN_REDIRECT_URL
+            return redirect(next_url)
 
     return render(request, "usuarios/login.html", {"form": form, "next": next_url})
 
@@ -89,6 +97,9 @@ def crear_usuario(request):
 @administrador_requerido
 def editar_usuario(request, pk):
     usuario = get_object_or_404(User, pk=pk)
+    if usuario.pk == request.user.pk:
+        messages.error(request, "No puedes modificar tu propia cuenta.")
+        return redirect("lista_usuarios")
     return _render_user_form(
         request,
         CustomUserChangeForm,
@@ -99,23 +110,33 @@ def editar_usuario(request, pk):
 
 @login_required
 @administrador_requerido
-def eliminar_usuario(request, pk):
+def cambiar_estado_usuario(request, pk):
     usuario = get_object_or_404(User, pk=pk)
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+
     if usuario.pk == request.user.pk:
-        messages.error(request, "No puedes eliminar tu propia cuenta.")
+        messages.error(request, "No puedes cambiar el estado de tu propia cuenta.")
         return redirect("lista_usuarios")
 
-    if request.method == "POST":
-        usuario.delete()
-        messages.success(request, "Usuario eliminado correctamente.")
+    perfil = getattr(usuario, "perfil", None)
+    if perfil is None:
+        messages.error(request, "El usuario no tiene un perfil asociado.")
         return redirect("lista_usuarios")
 
-    return render(
-        request,
-        "usuarios/usuario_confirm_delete.html",
-        {
-            "obj": usuario,
-            "form": forms.Form(),
-            "cancel_url": "lista_usuarios",
-        },
+    nuevo_estado = (
+        Perfil.Estado.DESHABILITADO
+        if perfil.estado == Perfil.Estado.HABILITADO
+        else Perfil.Estado.HABILITADO
     )
+    perfil.estado = nuevo_estado
+    perfil.save(update_fields=["estado"])
+    usuario.is_active = nuevo_estado == Perfil.Estado.HABILITADO
+    usuario.save(update_fields=["is_active"])
+
+    messages.success(
+        request,
+        f"Usuario {usuario.username} "
+        f"{'habilitado' if usuario.is_active else 'deshabilitado'} correctamente.",
+    )
+    return redirect("lista_usuarios")
