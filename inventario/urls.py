@@ -4,6 +4,16 @@ from . import views
 
 urlpatterns = [
     path("", views.lista_productos, name="lista_productos"),
+    path(
+        "movimientos/",
+        views.lista_movimientos_inventario,
+        name="lista_movimientos_inventario",
+    ),
+    path(
+        "movimientos/<int:pk>/",
+        views.detalle_movimiento_inventario,
+        name="detalle_movimiento_inventario",
+    ),
     path("producto/buscar-codigo/", views.buscar_producto_codigo, name="buscar_producto_codigo"),
     path("producto/nuevo/", views.crear_producto, name="producto_crear"),
     path("producto/<int:pk>/editar/", views.editar_producto, name="producto_editar"),
