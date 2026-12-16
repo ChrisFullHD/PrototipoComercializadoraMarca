@@ -389,7 +389,7 @@ class DevolucionesBajasTests(TestCase):
         self.assertEqual(baja.lote, self.lote)
         self.assertEqual(baja.producto, self.producto)
 
-    def test_usuario_normal_se_redirige_sin_errores_en_todas_las_vistas(self):
+    def test_usuario_normal_puede_crear_listar_y_ver_devolucion_sin_aceptarla(self):
         empleado = User.objects.create_user(
             username="empleado",
             password="test-password",
@@ -398,21 +398,88 @@ class DevolucionesBajasTests(TestCase):
         Perfil.objects.create(user=empleado, rol=rol_empleado)
         self.client.force_login(empleado)
 
+        self.assertEqual(
+            self.client.get(reverse("crear_devolucion")).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.get(reverse("buscar_ventas_devolucion")).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.get(
+                reverse("productos_de_venta_devolucion", args=[self.venta.pk])
+            ).status_code,
+            200,
+        )
+
+        response = self.client.post(
+            reverse("crear_devolucion"),
+            {
+                "venta": self.venta.pk,
+                "detalle_venta": self.detalle.pk,
+                "cantidad": 1,
+                "motivo": "Producto defectuoso",
+            },
+        )
+        self.assertRedirects(response, reverse("lista_devoluciones"))
+        devolucion = Devolucion.objects.get()
+
+        response = self.client.get(reverse("lista_devoluciones"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(
+            response,
+            f'href="{reverse("detalle_devolucion", args=[devolucion.pk])}"',
+        )
+        self.assertNotContains(
+            response,
+            f'href="{reverse("aceptar_devolucion", args=[devolucion.pk])}"',
+        )
+
+        response = self.client.get(
+            reverse("detalle_devolucion", args=[devolucion.pk])
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(
+            response,
+            f'href="{reverse("eliminar_devolucion", args=[devolucion.pk])}"',
+        )
+
+        response = self.client.get(
+            reverse("aceptar_devolucion", args=[devolucion.pk])
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], reverse("inicio"))
+
+    def test_usuario_normal_sigue_sin_acceso_a_bajas_ni_eliminar_devolucion(self):
+        empleado = User.objects.create_user(
+            username="empleado",
+            password="test-password",
+        )
+        rol_empleado, _ = Rol.objects.get_or_create(nombre="Empleado")
+        Perfil.objects.create(user=empleado, rol=rol_empleado)
+        devolucion = self._crear_devolucion()
+        self.client.force_login(empleado)
+
         routes = (
-            ("lista_devoluciones", ()),
             ("lista_bajas", ()),
-            ("crear_devolucion", ()),
-            ("productos_de_venta_devolucion", (self.venta.pk,)),
-            ("buscar_ventas_devolucion", ()),
             ("crear_baja", ()),
-            ("aceptar_devolucion", (999999,)),
-            ("detalle_devolucion", (999999,)),
             ("detalle_baja", (999999,)),
-            ("eliminar_devolucion", (999999,)),
             ("eliminar_baja", (999999,)),
+            ("eliminar_devolucion", (devolucion.pk,)),
         )
         for route_name, args in routes:
             with self.subTest(route=route_name):
                 response = self.client.get(reverse(route_name, args=args))
                 self.assertEqual(response.status_code, 302)
                 self.assertEqual(response["Location"], reverse("inicio"))
+
+    def test_administrador_ve_la_accion_para_aceptar_devolucion(self):
+        devolucion = self._crear_devolucion()
+
+        response = self.client.get(reverse("lista_devoluciones"))
+
+        self.assertContains(
+            response,
+            f'href="{reverse("aceptar_devolucion", args=[devolucion.pk])}"',
+        )

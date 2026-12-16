@@ -71,10 +71,12 @@ Comercializadora Marca{% endblock %} {% block extra_css %}
               <a class="btn detail-button" href="{% url 'detalle_devolucion' object.pk %}">
                 Ver detalle
               </a>
+              {% if user.is_superuser or user.perfil.rol.nombre == 'Administrador' %}
               {% if object.estado == "PEN" and object.detalle_venta_id %}
               <a class="btn btn-primary-action" href="{% url 'aceptar_devolucion' object.pk %}">
                 Aceptar
               </a>
+              {% endif %}
               {% endif %}
             </td>
           </tr>

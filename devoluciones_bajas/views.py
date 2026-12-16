@@ -28,7 +28,6 @@ from django.contrib.auth.decorators import login_required
 # Create your views here.
 
 @login_required
-@administrador_requerido(redirect_to='inicio')
 def lista_devoluciones(request):
     devolucion = Paginator(
         Devolucion.objects.all().order_by('-pk'),
@@ -54,7 +53,6 @@ def lista_bajas(request):
     )
 
 @login_required
-@administrador_requerido(redirect_to='inicio')
 @require_GET
 def productos_de_venta_devolucion(request, venta_id):
     get_object_or_404(
@@ -78,7 +76,6 @@ def productos_de_venta_devolucion(request, venta_id):
 
 
 @login_required
-@administrador_requerido(redirect_to='inicio')
 @require_GET
 def buscar_ventas_devolucion(request):
     ventas = ventas_disponibles_para_devolucion()
@@ -117,7 +114,6 @@ def buscar_ventas_devolucion(request):
 
 
 @login_required
-@administrador_requerido(redirect_to='inicio')
 def crear_devolucion(request):
     form = DevolucionForms(request.POST or None, request.FILES or None)
     if request.method == 'POST':
@@ -399,7 +395,6 @@ def aceptar_devolucion(request, pk):
     )
 
 @login_required
-@administrador_requerido(redirect_to='inicio')
 def detalle_devolucion(request, pk):
     devolucion = get_object_or_404(Devolucion,pk=pk)
     return render(request, 'devoluciones_bajas/devoluciones/devoluciones_detail.html', {'object': devolucion})
