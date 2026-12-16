@@ -14,7 +14,8 @@
 }
 
 .inventory-shortcuts a,
-.inventory-cancel-button {
+.inventory-cancel-button,
+.inventory-detail-button {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -30,9 +31,15 @@
 }
 
 .inventory-shortcuts a:hover,
-.inventory-cancel-button:hover {
+.inventory-cancel-button:hover,
+.inventory-detail-button:hover {
   background: #edf1f9;
   color: #304879;
+}
+
+.inventory-detail-button:focus-visible {
+  outline: 2px solid rgba(84, 120, 90, 0.6);
+  outline-offset: 1px;
 }
 
 .inventory-heading {

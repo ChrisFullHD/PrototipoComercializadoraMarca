@@ -172,6 +172,7 @@ class Lote(models.Model):
     CUARENTENA = "CUA", "En cuarentena"
     AGOTADO = "AGO", "Agotado"
     MERMA_TOTAL = "MER", "Dado de baja por merma"
+    INACTIVO = "INA", "Inactivo"
 
   producto = models.ForeignKey(
       Producto, on_delete=models.CASCADE, related_name="lotes"
@@ -243,7 +244,7 @@ class Lote(models.Model):
 
 
 class Movimientos_Inventario(models.Model):
-  """Auditoría completa (Kardex): registra quién hizo qué, en qué lote y cuánta cantidad."""
+  """Auditoría completa: registra quién hizo qué, en qué lote y cuánta cantidad."""
 
   TIPO_OPERACION = [
       ("AGR", "Agrega / Ingreso de lote"),
@@ -251,6 +252,16 @@ class Movimientos_Inventario(models.Model):
       ("MER", "Merma / Descarte"),
       ("MOD", "Modificación / Ajuste manual"),
       ("CAM", "Cambia estado (Activo/Inactivo/Cuarentena)"),
+      ("PRC", "Producto creado"),
+      ("PRM", "Producto modificado"),
+      ("PRE", "Estado de producto cambiado"),
+      ("LAG", "Lote agregado"),
+      ("LMO", "Lote modificado"),
+      ("LST", "Estado de lote cambiado"),
+      ("DEV", "Stock repuesto por devolución"),
+      ("VAN", "Stock repuesto por anulación de venta"),
+      ("AJI", "Ajuste manual de stock: entrada"),
+      ("AJO", "Ajuste manual de stock: salida"),
   ]
 
   fecha_hora = models.DateTimeField(
@@ -279,6 +290,10 @@ class Movimientos_Inventario(models.Model):
       decimal_places=4,
       default=Decimal("0.0000"),
   )
+  valores_previos = models.JSONField(default=dict, blank=True)
+  valores_nuevos = models.JSONField(default=dict, blank=True)
+  origen_tipo = models.CharField(max_length=20, blank=True, default="")
+  origen_id = models.PositiveBigIntegerField(null=True, blank=True)
 
   def __str__(self):
     usuario = self.perfil.user.username if self.perfil else "Sistema"

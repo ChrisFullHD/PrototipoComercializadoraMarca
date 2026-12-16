@@ -2,6 +2,7 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.db.models import Q
+from django.db.models.deletion import ProtectedError
 from .models import Proveedor
 from .forms import ProveedorForm
 from usuarios.models import Perfil
@@ -66,8 +67,14 @@ def eliminar_proveedores(request, pk):
 
     proveedor = get_object_or_404(Proveedor, pk=pk)
     if request.method == 'POST':
-        #se elimina el proveedor
-        proveedor.delete()
+        try:
+            proveedor.delete()
+        except ProtectedError:
+            messages.error(
+                request,
+                'No se puede eliminar este proveedor porque tiene lotes asociados.'
+            )
+            return redirect('lista_proveedores')
         messages.success(request, 'Proveedor eliminado correctamente.')
         return redirect('lista_proveedores')
     #sino se renderiza a eliminar proveedor
