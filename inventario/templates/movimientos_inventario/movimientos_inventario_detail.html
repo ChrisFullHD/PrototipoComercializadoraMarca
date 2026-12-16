@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Detalle de movimiento #{{ movimiento.pk }}{% endblock %}
+
+{% block extra_css %}
+  <link rel="stylesheet" href="{% static 'css/inventario.css' %}" />
+{% endblock %}
+
+{% block content %}
+<div class="inventory-page">
+  <nav class="inventory-shortcuts" aria-label="Navegación de inventario">
+    <a href="{% url 'lista_movimientos_inventario' %}">
+      <i class="bi bi-arrow-left" aria-hidden="true"></i> Volver al historial
+    </a>
+    <a href="{% url 'lista_productos' %}">
+      <i class="bi bi-box-seam" aria-hidden="true"></i> Productos
+    </a>
+    <a href="{% url 'lista_lotes' %}">
+      <i class="bi bi-boxes" aria-hidden="true"></i> Lotes
+    </a>
+  </nav>
+
+  <header class="inventory-heading">
+    <div class="inventory-heading-icon" aria-hidden="true">
+      <i class="bi bi-clock-history"></i>
+    </div>
+    <div class="inventory-heading-copy">
+      <h1>Detalle del movimiento #{{ movimiento.pk }}</h1>
+      <p>{{ movimiento.get_operacion_display }} — {{ movimiento.fecha_hora|date:"d/m/Y H:i:s" }}</p>
+    </div>
+  </header>
+
+  <section class="inventory-section" aria-labelledby="resumen-movimiento">
+    <div class="inventory-section-heading">
+      <div>
+        <h2 id="resumen-movimiento">Información del movimiento</h2>
+        <p>Registro de solo lectura.</p>
+      </div>
+    </div>
+    <dl class="row g-3 m-0 p-3">
+      <div class="col-12 col-md-6 col-xl-4">
+        <dt class="text-secondary small">Fecha y hora</dt>
+        <dd>{{ movimiento.fecha_hora|date:"d/m/Y H:i:s" }}</dd>
+      </div>
+      <div class="col-12 col-md-6 col-xl-4">
+        <dt class="text-secondary small">Usuario</dt>
+        <dd>
+          {% if movimiento.perfil %}
+            {{ movimiento.perfil.user.username }}
+          {% else %}
+            Sistema
+          {% endif %}
+        </dd>
+      </div>
+      <div class="col-12 col-md-6 col-xl-4">
+        <dt class="text-secondary small">Producto</dt>
+        <dd>{{ movimiento.producto.nombre }}</dd>
+      </div>
+      <div class="col-12 col-md-6 col-xl-4">
+        <dt class="text-secondary small">Lote</dt>
+        <dd>{{ movimiento.lote.numero_lote|default:"—" }}</dd>
+      </div>
+      <div class="col-12 col-md-6 col-xl-4">
+        <dt class="text-secondary small">Operación</dt>
+        <dd>{{ movimiento.get_operacion_display }}</dd>
+      </div>
+      <div class="col-12 col-md-6 col-xl-4">
+        <dt class="text-secondary small">Cantidad afectada</dt>
+        <dd>
+          {% if movimiento.cantidad %}
+            {% if movimiento.producto.tipo_venta == "UNI" %}
+              {{ movimiento.cantidad|floatformat:0 }} unidad(es)
+            {% else %}
+              {{ movimiento.cantidad|floatformat:-4 }} kg
+            {% endif %}
+          {% else %}
+            —
+          {% endif %}
+        </dd>
+      </div>
+      <div class="col-12 col-md-6 col-xl-4">
+        <dt class="text-secondary small">Origen</dt>
+        <dd>
+          {% if movimiento.origen_tipo %}
+            {{ movimiento.origen_tipo }}{% if movimiento.origen_id %} #{{ movimiento.origen_id }}{% endif %}
+          {% else %}
+            —
+          {% endif %}
+        </dd>
+      </div>
+    </dl>
+  </section>
+
+  <section class="inventory-section" aria-labelledby="cambios-movimiento">
+    <div class="inventory-section-heading">
+      <div>
+        <h2 id="cambios-movimiento">Valores previos y nuevos</h2>
+        <p>Comparación de los campos registrados en este movimiento.</p>
+      </div>
+    </div>
+    <div class="inventory-table-wrap">
+      <table class="inventory-table">
+        <thead>
+          <tr>
+            <th scope="col">Campo</th>
+            <th scope="col">Valor previo</th>
+            <th scope="col">Valor nuevo</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for cambio in movimiento.cambios %}
+            <tr>
+              <td>{{ cambio.campo }}</td>
+              <td>{{ cambio.anterior }}</td>
+              <td>{{ cambio.nuevo }}</td>
+            </tr>
+          {% empty %}
+            <tr>
+              <td class="inventory-empty" colspan="3">
+                Este movimiento no tiene valores comparativos registrados.
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{% endblock %}

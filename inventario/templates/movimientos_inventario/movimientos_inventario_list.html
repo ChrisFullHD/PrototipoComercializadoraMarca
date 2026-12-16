@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Movimientos de inventario{% endblock %}
+
+{% block extra_css %}
+  <link rel="stylesheet" href="{% static 'css/inventario.css' %}" />
+{% endblock %}
+
+{% block content %}
+<div class="inventory-page">
+  <nav class="inventory-shortcuts" aria-label="Navegación de inventario">
+    <a href="{% url 'lista_productos' %}"><i class="bi bi-box-seam" aria-hidden="true"></i> Productos</a>
+    <a href="{% url 'lista_lotes' %}"><i class="bi bi-boxes" aria-hidden="true"></i> Lotes</a>
+    <a href="{% url 'lista_categorias' %}"><i class="bi bi-tags" aria-hidden="true"></i> Categorías</a>
+  </nav>
+
+  <header class="inventory-heading">
+    <div class="inventory-heading-icon" aria-hidden="true">
+      <i class="bi bi-clock-history"></i>
+    </div>
+    <div class="inventory-heading-copy">
+      <h1>Movimientos de inventario</h1>
+      <p>Registro de cambios de productos, lotes y existencias.</p>
+    </div>
+  </header>
+
+  <section class="inventory-section" aria-labelledby="movimientos-heading">
+    <div class="inventory-section-heading">
+      <div>
+        <h2 id="movimientos-heading">Historial</h2>
+        <p>Los movimientos son registros de solo lectura.</p>
+      </div>
+      <form method="get" class="inventory-search" role="search">
+        <label class="visually-hidden" for="movimientos-search">Buscar movimiento</label>
+        <input
+          class="form-control"
+          id="movimientos-search"
+          type="search"
+          name="q"
+          value="{{ q }}"
+          placeholder="Buscar por producto, lote, usuario u operación..."
+        />
+        <button class="inventory-search-button" type="submit" aria-label="Buscar">
+          <i class="bi bi-search" aria-hidden="true"></i>
+        </button>
+      </form>
+    </div>
+
+    <div class="inventory-table-wrap">
+      <table class="inventory-table">
+        <thead>
+          <tr>
+            <th scope="col">Fecha y hora</th>
+            <th scope="col">Usuario</th>
+            <th scope="col">Producto</th>
+            <th scope="col">Lote</th>
+            <th scope="col">Operación</th>
+            <th scope="col">Cantidad afectada</th>
+            <th scope="col">Origen</th>
+            <th scope="col">Acciones</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for movimiento in movimientos %}
+            <tr>
+              <td>{{ movimiento.fecha_hora|date:"d/m/Y H:i:s" }}</td>
+              <td>
+                {% if movimiento.perfil %}
+                  {{ movimiento.perfil.user.username }}
+                {% else %}
+                  Sistema
+                {% endif %}
+              </td>
+              <td>{{ movimiento.producto.nombre }}</td>
+              <td>{{ movimiento.lote.numero_lote|default:"—" }}</td>
+              <td>{{ movimiento.get_operacion_display }}</td>
+              <td>
+                {% if movimiento.cantidad %}
+                  {% if movimiento.producto.tipo_venta == "UNI" %}
+                    {{ movimiento.cantidad|floatformat:0 }}
+                  {% else %}
+                    {{ movimiento.cantidad|floatformat:-4 }}
+                  {% endif %}
+                {% else %}
+                  —
+                {% endif %}
+              </td>
+              <td>
+                {% if movimiento.origen_tipo %}
+                  {{ movimiento.origen_tipo }}{% if movimiento.origen_id %} #{{ movimiento.origen_id }}{% endif %}
+                {% else %}
+                  —
+                {% endif %}
+              </td>
+              <td>
+                <a
+                  class="inventory-detail-button"
+                  href="{% url 'detalle_movimiento_inventario' pk=movimiento.pk %}"
+                  aria-label="Ver detalle del movimiento #{{ movimiento.pk }}"
+                >
+                  <i class="bi bi-eye" aria-hidden="true"></i>
+                  Ver detalle
+                </a>
+              </td>
+            </tr>
+          {% empty %}
+            <tr>
+              <td class="inventory-empty" colspan="8">
+                {% if q %}
+                  No se encontraron movimientos que coincidan con la búsqueda.
+                {% else %}
+                  Todavía no hay movimientos de inventario registrados.
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if page_obj.paginator.num_pages > 1 %}
+      <nav class="inventory-pagination" aria-label="Paginación del historial de movimientos">
+        <ul class="pagination justify-content-center mb-0">
+          <li class="page-item{% if not page_obj.has_previous %} disabled{% endif %}">
+            {% if page_obj.has_previous %}
+              <a
+                class="page-link"
+                href="?{% if q %}q={{ q|urlencode }}&amp;{% endif %}page={{ page_obj.previous_page_number }}"
+                aria-label="Página anterior"
+              >Anterior</a>
+            {% else %}
+              <span class="page-link">Anterior</span>
+            {% endif %}
+          </li>
+          <li class="page-item disabled" aria-current="page">
+            <span class="page-link">
+              Página {{ page_obj.number }} de {{ page_obj.paginator.num_pages }}
+            </span>
+          </li>
+          <li class="page-item{% if not page_obj.has_next %} disabled{% endif %}">
+            {% if page_obj.has_next %}
+              <a
+                class="page-link"
+                href="?{% if q %}q={{ q|urlencode }}&amp;{% endif %}page={{ page_obj.next_page_number }}"
+                aria-label="Página siguiente"
+              >Siguiente</a>
+            {% else %}
+              <span class="page-link">Siguiente</span>
+            {% endif %}
+          </li>
+        </ul>
+      </nav>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

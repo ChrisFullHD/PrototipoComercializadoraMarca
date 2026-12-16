@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -10,6 +12,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 
 from notificaciones.services import sincronizar_stock_producto
 from usuarios.decorators import administrador_requerido
+from usuarios.models import Perfil
 
 from validators import barcode_lookup_values
 from .forms import (
@@ -20,8 +23,55 @@ from .forms import (
 from .models import (
     Categoria,
     Lote,
+    Movimientos_Inventario,
     Producto,
 )
+from .services import changed_values, registrar_movimiento, snapshot_instance
+
+
+def _adjuntar_cambios_movimientos(movimientos):
+    etiquetas_campos = {
+        "cantidad_disponible": "Cantidad disponible",
+        "cantidad_inicial": "Cantidad inicial",
+        "merma_acumulada": "Merma acumulada",
+        "precio_compra_neto": "Precio de compra neto",
+        "precio_venta_con_iva": "Precio de venta",
+        "precio_venta_neto": "Precio de venta neto",
+        "tipo_venta": "Modalidad de venta",
+        "tipo_conservacion": "Conservación",
+        "tipo_impuesto": "Impuesto",
+        "codigo_barras": "Código de barras",
+        "fecha_vencimiento": "Fecha de vencimiento",
+        "numero_lote": "Número de lote",
+    }
+    estados = {
+        **dict(Producto.EstadoProducto.choices),
+        **dict(Lote.EstadoLote.choices),
+    }
+    for movimiento in movimientos:
+        campos = dict.fromkeys(
+            list(movimiento.valores_previos)
+            + list(movimiento.valores_nuevos)
+        )
+        movimiento.cambios = []
+        for campo in campos:
+            anterior = movimiento.valores_previos.get(campo)
+            nuevo = movimiento.valores_nuevos.get(campo)
+            if anterior == nuevo:
+                continue
+            if campo == "estado":
+                anterior = estados.get(anterior, anterior)
+                nuevo = estados.get(nuevo, nuevo)
+            movimiento.cambios.append(
+                {
+                    "campo": etiquetas_campos.get(
+                        campo,
+                        campo.replace("_", " ").capitalize(),
+                    ),
+                    "anterior": "—" if anterior is None or anterior == "" else anterior,
+                    "nuevo": "—" if nuevo is None or nuevo == "" else nuevo,
+                }
+            )
 
 
 def _render_form(
@@ -35,6 +85,11 @@ def _render_form(
     help_section=None,
     help_titulo=None,
 ):
+    valores_previos = (
+        snapshot_instance(instance)
+        if instance is not None and instance.pk
+        else {}
+    )
     tipo_venta_anterior = (
         instance.tipo_venta
         if isinstance(instance, Producto) and instance.pk
@@ -54,20 +109,93 @@ def _render_form(
         if form.is_valid():
             with transaction.atomic():
                 obj = form.save()
+                valores_nuevos = snapshot_instance(obj)
                 if isinstance(obj, Lote):
+                    es_nuevo = not valores_previos
+                    if es_nuevo:
+                        anteriores, nuevos = {}, valores_nuevos
+                    else:
+                        anteriores, nuevos = changed_values(
+                            valores_previos,
+                            valores_nuevos,
+                        )
+                    if es_nuevo or anteriores:
+                        cantidad_anterior = Decimal(
+                            valores_previos.get(
+                                "cantidad_disponible",
+                                "0.0000",
+                            )
+                        )
+                        cantidad_nueva = Decimal(obj.cantidad_disponible)
+                        diferencia_stock = cantidad_nueva - cantidad_anterior
+                        operacion = (
+                            "LAG"
+                            if es_nuevo
+                            else (
+                                "AJI"
+                                if diferencia_stock > 0
+                                else "AJO"
+                                if diferencia_stock < 0
+                                else "LMO"
+                            )
+                        )
+                        registrar_movimiento(
+                            perfil=Perfil.objects.filter(
+                                user=request.user
+                            ).first(),
+                            producto=obj.producto,
+                            lote=obj,
+                            operacion=operacion,
+                            cantidad=(
+                                cantidad_nueva
+                                if es_nuevo
+                                else abs(diferencia_stock)
+                            ),
+                            valores_previos=anteriores,
+                            valores_nuevos=nuevos,
+                            origen_tipo="LOTE",
+                            origen_id=obj.pk,
+                        )
                     # Notificaciones: sincroniza el stock al guardar o mover un lote
                     producto_ids = {obj.producto_id}
                     if producto_anterior_id is not None:
                         producto_ids.add(producto_anterior_id)
                     for producto in Producto.objects.filter(pk__in=producto_ids):
                         sincronizar_stock_producto(producto)
-                elif (
-                    isinstance(obj, Producto)
-                    and tipo_venta_anterior is not None
-                    and tipo_venta_anterior != obj.tipo_venta
-                ):
-                    # Notificaciones: actualiza el aviso si cambia el tipo de venta.
-                    sincronizar_stock_producto(obj)
+                elif isinstance(obj, Producto):
+                    es_nuevo = not valores_previos
+                    if es_nuevo:
+                        anteriores, nuevos = {}, valores_nuevos
+                    else:
+                        anteriores, nuevos = changed_values(
+                            valores_previos,
+                            valores_nuevos,
+                        )
+                    if es_nuevo or anteriores:
+                        estado_cambiado = "estado" in anteriores
+                        registrar_movimiento(
+                            perfil=Perfil.objects.filter(
+                                user=request.user
+                            ).first(),
+                            producto=obj,
+                            operacion=(
+                                "PRC"
+                                if es_nuevo
+                                else "PRE"
+                                if estado_cambiado
+                                else "PRM"
+                            ),
+                            valores_previos=anteriores,
+                            valores_nuevos=nuevos,
+                            origen_tipo="PRODUCTO",
+                            origen_id=obj.pk,
+                        )
+                    if (
+                        tipo_venta_anterior is not None
+                        and tipo_venta_anterior != obj.tipo_venta
+                    ):
+                        # Notificaciones: actualiza el aviso si cambia el tipo de venta.
+                        sincronizar_stock_producto(obj)
             messages.success(request, f"{page_title} correctamente.")
             return redirect(cancel_url)
 
@@ -183,6 +311,68 @@ def lista_productos(request):
 
 
 @login_required
+@login_required
+def lista_movimientos_inventario(request):
+    q = request.GET.get("q", "").strip()
+    movimientos = (
+        Movimientos_Inventario.objects.select_related(
+            "perfil__user",
+            "producto",
+            "lote",
+        )
+        .all()
+        .order_by("-fecha_hora", "-pk")
+    )
+
+    if q:
+        operaciones = [
+            codigo
+            for codigo, etiqueta in Movimientos_Inventario.TIPO_OPERACION
+            if q.lower() in etiqueta.lower() or etiqueta.lower() in q.lower()
+        ]
+        movimientos = movimientos.filter(
+            Q(producto__nombre__icontains=q)
+            | Q(producto__codigo_barras__icontains=q)
+            | Q(lote__numero_lote__icontains=q)
+            | Q(perfil__user__username__icontains=q)
+            | Q(operacion__icontains=q)
+            | Q(operacion__in=operaciones)
+            | Q(origen_tipo__icontains=q)
+        ).distinct()
+
+    page_obj = Paginator(movimientos, 20).get_page(
+        request.GET.get("page")
+    )
+    _adjuntar_cambios_movimientos(page_obj)
+    return render(
+        request,
+        "movimientos_inventario/movimientos_inventario_list.html",
+        {
+            "movimientos": page_obj,
+            "page_obj": page_obj,
+            "q": q,
+        },
+    )
+
+
+@login_required
+def detalle_movimiento_inventario(request, pk):
+    movimiento = get_object_or_404(
+        Movimientos_Inventario.objects.select_related(
+            "perfil__user",
+            "producto",
+            "lote",
+        ),
+        pk=pk,
+    )
+    _adjuntar_cambios_movimientos([movimiento])
+    return render(
+        request,
+        "movimientos_inventario/movimientos_inventario_detail.html",
+        {"movimiento": movimiento},
+    )
+
+
 def buscar_producto_codigo(request):
     if request.method != "GET":
         return HttpResponseNotAllowed(["GET"])
@@ -270,8 +460,27 @@ def cambiar_estado_producto(request, pk):
             messages.error(request, "Selecciona un estado válido.")
             return redirect("lista_productos")
 
+        valores_previos = snapshot_instance(producto)
         producto.estado = nuevo_estado
-        producto.save(update_fields=["estado"])
+        with transaction.atomic():
+            producto.save(update_fields=["estado"])
+            valores_nuevos = snapshot_instance(producto)
+            anteriores, nuevos = changed_values(
+                valores_previos,
+                valores_nuevos,
+            )
+            if anteriores:
+                registrar_movimiento(
+                    perfil=Perfil.objects.filter(
+                        user=request.user
+                    ).first(),
+                    producto=producto,
+                    operacion="PRE",
+                    valores_previos=anteriores,
+                    valores_nuevos=nuevos,
+                    origen_tipo="PRODUCTO",
+                    origen_id=producto.pk,
+                )
         messages.success(
             request,
             f'Producto "{producto.nombre}" '
