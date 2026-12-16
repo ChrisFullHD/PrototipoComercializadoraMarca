@@ -69,9 +69,11 @@
               <div class="cm-nav-sublist">
                 <a class="cm-nav-sublink" href="{% url 'lista_categorias' %}">Listado de categorías</a>
               </div>
-              <div class="cm-nav-sublist">
-                <a class="cm-nav-sublink" href="{% url 'lista_movimientos_inventario' %}">Movimientos de inventario</a>
-              </div>
+              {% if user.is_authenticated and user.is_superuser or user.is_authenticated and user.perfil.rol.nombre == 'Administrador' %}
+                <div class="cm-nav-sublist">
+                  <a class="cm-nav-sublink" href="{% url 'lista_movimientos_inventario' %}">Movimientos de inventario</a>
+                </div>
+              {% endif %}
             </details>
             <details class="cm-nav-group">
               <summary class="cm-nav-link cm-nav-summary">
@@ -145,6 +147,7 @@
             {% endif %}
             {% url 'lista_facturas' as lista_facturas_url %}
             {% url 'crear_factura' as crear_factura_url %}
+            {% if user.is_authenticated and user.is_superuser or user.is_authenticated and user.perfil.rol.nombre == 'Administrador' %}
             {% if lista_facturas_url or crear_factura_url %}
               <details class="cm-nav-group">
                 <summary class="cm-nav-link cm-nav-summary">
@@ -158,6 +161,8 @@
                 </div>
               </details>
             {% endif %}
+            {% endif %}
+            {% if user.is_authenticated and user.is_superuser or user.is_authenticated and user.perfil.rol.nombre == 'Administrador' %}
             <details class="cm-nav-group">
               <summary class="cm-nav-link cm-nav-summary">
                 <span class="cm-nav-icon" aria-hidden="true"><i class="bi bi-people"></i></span>
@@ -171,6 +176,7 @@
                 <a class="cm-nav-sublink" href="{% url 'crear_usuario' %}">Crear usuario</a>
               </div>
             </details>
+            {% endif %}
             <details class="cm-nav-group">
               <summary class="cm-nav-link cm-nav-summary">
                 <span class="cm-nav-icon" aria-hidden="true"><i class="bi bi-cloud-arrow-down"></i></span>

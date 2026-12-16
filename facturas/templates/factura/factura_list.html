@@ -15,7 +15,7 @@
       <h1>Facturas</h1>
       <p>Consulta las facturas registradas. Es ideal que se asocien a proveedores</p>
     </div>
-    {% if es_administrador %}
+    {% if user.is_superuser or user.perfil.rol.nombre == 'Administrador' %}
     <a class="btn facturas-page__primary" href="{% url 'crear_factura' %}">
       <i class="bi bi-plus-circle" aria-hidden="true"></i>
       Registrar factura
@@ -53,7 +53,7 @@
           </button>
         </form>
 
-        {% if es_administrador %}
+        {% if user.is_superuser or user.perfil.rol.nombre == 'Administrador' %}
         <form method="get" class="d-flex align-items-center gap-2">
           <input type="hidden" name="q" value="{{ q }}">
           <div class="form-check form-switch mb-0">
@@ -122,7 +122,7 @@
                 >
                   <i class="bi bi-eye" aria-hidden="true"></i>
                 </a>
-                {% if es_administrador %}
+                {% if user.is_superuser or user.perfil.rol.nombre == 'Administrador' %}
                 <a
                   href="{% url 'editar_factura' factura.pk %}"
                   class="btn facturas-page__action facturas-page__action--edit"

@@ -17,6 +17,8 @@ from .forms import (
 from .decorators import administrador_requerido
 from .models import Perfil
 
+from manejo_errores.middleware import preserve_error_response
+
 
 def inicio_sitio(request):
     if request.user.is_authenticated:
@@ -74,8 +76,8 @@ def iniciar_sesion(request):
 
 
 def cerrar_sesion(request):
-    if request.method not in {"GET", "POST"}:
-        return HttpResponseNotAllowed(["GET", "POST"])
+    if request.method != "POST":
+        return preserve_error_response(HttpResponseNotAllowed(["POST"]))
     logout(request)
     return redirect("iniciar_sesion")
 
@@ -143,7 +145,7 @@ def editar_usuario(request, pk):
 def cambiar_estado_usuario(request, pk):
     usuario = get_object_or_404(User, pk=pk)
     if request.method != "POST":
-        return HttpResponseNotAllowed(["POST"])
+        return preserve_error_response(HttpResponseNotAllowed(["POST"]))
 
     if usuario.pk == request.user.pk:
         messages.error(request, "No puedes cambiar el estado de tu propia cuenta.")

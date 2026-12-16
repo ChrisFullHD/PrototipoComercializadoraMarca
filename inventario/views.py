@@ -14,6 +14,7 @@ from notificaciones.services import sincronizar_stock_producto
 from usuarios.decorators import administrador_requerido
 from usuarios.models import Perfil
 
+from manejo_errores.middleware import preserve_error_response
 from validators import barcode_lookup_values
 from .forms import (
     CategoriaForm,
@@ -311,7 +312,7 @@ def lista_productos(request):
 
 
 @login_required
-@login_required
+@administrador_requerido
 def lista_movimientos_inventario(request):
     q = request.GET.get("q", "").strip()
     movimientos = (
@@ -356,6 +357,7 @@ def lista_movimientos_inventario(request):
 
 
 @login_required
+@administrador_requerido
 def detalle_movimiento_inventario(request, pk):
     movimiento = get_object_or_404(
         Movimientos_Inventario.objects.select_related(
@@ -375,7 +377,7 @@ def detalle_movimiento_inventario(request, pk):
 
 def buscar_producto_codigo(request):
     if request.method != "GET":
-        return HttpResponseNotAllowed(["GET"])
+        return preserve_error_response(HttpResponseNotAllowed(["GET"]))
 
     codigo = request.GET.get("codigo", "").strip()
     try:
