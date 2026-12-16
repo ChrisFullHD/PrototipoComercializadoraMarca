@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
@@ -26,6 +28,32 @@ class RespaldoPageTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Respaldos de base de datos')
         self.assertContains(response, 'SQLite')
+
+    @patch('respaldos.views._list_snapshots')
+    def test_backup_history_is_paginated_by_ten(self, list_snapshots):
+        list_snapshots.return_value = [
+            {
+                'filename': f'database-backup-20261213-1000{index:02d}-a1b2c3d4.sqlite3',
+                'storage_path': f'respaldos/backup-{index}.sqlite3',
+                'size': 1024,
+                'modified': None,
+            }
+            for index in range(11)
+        ]
+        self.client.force_login(self.admin)
+
+        first_page = self.client.get(reverse('lista_respaldos'))
+        second_page = self.client.get(
+            reverse('lista_respaldos'),
+            {'page': 2},
+        )
+
+        self.assertEqual(len(first_page.context['respaldos']), 10)
+        self.assertEqual(first_page.context['page_obj'].paginator.count, 11)
+        self.assertEqual(second_page.context['page_obj'].number, 2)
+        self.assertEqual(len(second_page.context['respaldos']), 1)
+        self.assertContains(first_page, 'Página 1 de 2')
+        self.assertContains(second_page, 'Página 2 de 2')
 
     def test_employee_cannot_view_backup_page(self):
         self.client.force_login(self.employee)

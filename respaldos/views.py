@@ -9,6 +9,7 @@ from pathlib import Path
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.paginator import Paginator
 from django.core.files import File
 from django.db import DatabaseError, connections
 from django.http import FileResponse, Http404
@@ -16,6 +17,7 @@ from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.utils.text import get_valid_filename
 
+from manejo_errores.middleware import preserve_error_response
 from usuarios.decorators import administrador_requerido
 from usuarios.models import Perfil, Rol
 from .models import Respaldos
@@ -194,11 +196,15 @@ def _replace_database(snapshot_path):
 
 
 def _render_backups(request, form=None, status=200):
+    respaldos = Paginator(_list_snapshots(), 10).get_page(
+        request.GET.get('page')
+    )
     return render(
         request,
         'respaldos/respaldo_list.html',
         {
-            'respaldos': _list_snapshots(),
+            'respaldos': respaldos,
+            'page_obj': respaldos,
             'restore_form': form or RestoreDatabaseForm(),
         },
         status=status,
@@ -266,7 +272,7 @@ def restaurar_respaldo(request):
 
     form = RestoreDatabaseForm(request.POST, request.FILES)
     if not form.is_valid():
-        return _render_backups(request, form, status=400)
+        return preserve_error_response(_render_backups(request, form, status=400))
 
     database_path = None
     uploaded_path = None
