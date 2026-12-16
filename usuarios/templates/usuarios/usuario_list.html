@@ -15,9 +15,11 @@
       <h1>Usuarios</h1>
       <p>Administra las cuentas y roles de acceso.</p>
     </div>
-    <a class="inventory-add-button" href="{% url 'crear_usuario' %}">
-      <i class="bi bi-plus-lg" aria-hidden="true"></i> Agregar usuario
-    </a>
+    {% if user.is_superuser or user.perfil.rol.nombre == 'Administrador' %}
+      <a class="inventory-add-button" href="{% url 'crear_usuario' %}">
+        <i class="bi bi-plus-lg" aria-hidden="true"></i> Agregar usuario
+      </a>
+    {% endif %}
   </header>
 
   <section class="inventory-section">
@@ -50,7 +52,9 @@
             <th scope="col">Correo</th>
             <th scope="col">Rol</th>
             <th scope="col">Estado</th>
-            <th scope="col">Acciones</th>
+            {% if user.is_superuser or user.perfil.rol.nombre == 'Administrador' %}
+              <th scope="col">Acciones</th>
+            {% endif %}
           </tr>
         </thead>
         <tbody>
@@ -73,27 +77,29 @@
                   <span class="inventory-status-badge inventory-status-active">Habilitado</span>
                 {% endif %}
               </td>
-              <td>
-                <div class="inventory-row-actions">
-                  {% if usuario.pk != request.user.pk %}
-                    <a class="inventory-icon-button" href="{% url 'editar_usuario' pk=usuario.pk %}" aria-label="Modificar usuario {{ usuario.username }}" title="Modificar">
-                      <i class="bi bi-pencil" aria-hidden="true"></i>
-                    </a>
-                    <form method="post" action="{% url 'cambiar_estado_usuario' pk=usuario.pk %}">
-                      {% csrf_token %}
-                      {% if usuario.perfil and usuario.perfil.estado == "DES" %}
-                        <button class="inventory-icon-button" type="submit" aria-label="Habilitar usuario {{ usuario.username }}" title="Habilitar">
-                          <i class="bi bi-person-check" aria-hidden="true"></i>
-                        </button>
-                      {% else %}
-                        <button class="inventory-icon-button inventory-delete-link" type="submit" aria-label="Deshabilitar usuario {{ usuario.username }}" title="Deshabilitar">
-                          <i class="bi bi-person-x" aria-hidden="true"></i>
-                        </button>
-                      {% endif %}
-                    </form>
-                  {% endif %}
-                </div>
-              </td>
+              {% if user.is_superuser or user.perfil.rol.nombre == 'Administrador' %}
+                <td>
+                  <div class="inventory-row-actions">
+                    {% if usuario.pk != request.user.pk %}
+                      <a class="inventory-icon-button" href="{% url 'editar_usuario' pk=usuario.pk %}" aria-label="Modificar usuario {{ usuario.username }}" title="Modificar">
+                        <i class="bi bi-pencil" aria-hidden="true"></i>
+                      </a>
+                      <form method="post" action="{% url 'cambiar_estado_usuario' pk=usuario.pk %}">
+                        {% csrf_token %}
+                        {% if usuario.perfil and usuario.perfil.estado == "DES" %}
+                          <button class="inventory-icon-button" type="submit" aria-label="Habilitar usuario {{ usuario.username }}" title="Habilitar">
+                            <i class="bi bi-person-check" aria-hidden="true"></i>
+                          </button>
+                        {% else %}
+                          <button class="inventory-icon-button inventory-delete-link" type="submit" aria-label="Deshabilitar usuario {{ usuario.username }}" title="Deshabilitar">
+                            <i class="bi bi-person-x" aria-hidden="true"></i>
+                          </button>
+                        {% endif %}
+                      </form>
+                    {% endif %}
+                  </div>
+                </td>
+              {% endif %}
             </tr>
           {% empty %}
             <tr>

@@ -12,7 +12,9 @@
   <nav class="inventory-shortcuts" aria-label="Navegación de inventario">
     <a href="{% url 'lista_productos' %}"><i class="bi bi-box-seam" aria-hidden="true"></i> Productos</a>
     <a href="{% url 'lista_categorias' %}"><i class="bi bi-tags" aria-hidden="true"></i> Categorías</a>
-    <a href="{% url 'lista_movimientos_inventario' %}"><i class="bi bi-clock-history" aria-hidden="true"></i> Movimientos de inventario</a>
+    {% if user.is_superuser or user.perfil.rol.nombre == 'Administrador' %}
+      <a href="{% url 'lista_movimientos_inventario' %}"><i class="bi bi-clock-history" aria-hidden="true"></i> Movimientos de inventario</a>
+    {% endif %}
   </nav>
   <header class="inventory-heading">
     <div class="inventory-heading-icon" aria-hidden="true"><i class="bi bi-boxes"></i></div>
@@ -22,9 +24,11 @@
     </div>
     <div class="inventory-heading-actions">
       {% include "componentes/inventario_ayuda.html" with help_section="lotes" help_titulo="lotes" %}
-      <a class="inventory-add-button" href="{% url 'lote_crear' %}">
-        <i class="bi bi-plus-lg" aria-hidden="true"></i> Agregar lote
-      </a>
+      {% if user.is_superuser or user.perfil.rol.nombre == 'Administrador' %}
+        <a class="inventory-add-button" href="{% url 'lote_crear' %}">
+          <i class="bi bi-plus-lg" aria-hidden="true"></i> Agregar lote
+        </a>
+      {% endif %}
     </div>
   </header>
   <section class="inventory-section">
@@ -60,7 +64,9 @@
             <th scope="col">Proveedor</th>
             <th scope="col">Estado</th>
             <th scope="col">Fecha de vencimiento</th>
-            <th scope="col">Acciones</th>
+            {% if user.is_superuser or user.perfil.rol.nombre == 'Administrador' %}
+              <th scope="col">Acciones</th>
+            {% endif %}
           </tr>
         </thead>
         <tbody>
@@ -92,13 +98,15 @@
               <td>{{ lote.proveedor|default:"Sin proveedor registrado" }}</td>
               <td>{{ lote.get_estado_display }}</td>
               <td>{{ lote.fecha_vencimiento|date:"d/m/Y"|default:"Sin vencimiento" }}</td>
-              <td>
-                <div class="inventory-row-actions">
-                  <a class="inventory-icon-button" href="{% url 'lote_editar' pk=lote.pk %}" aria-label="Modificar lote {{ lote.numero_lote }}" title="Modificar">
-                    <i class="bi bi-pencil" aria-hidden="true"></i>
-                  </a>
-                </div>
-              </td>
+              {% if user.is_superuser or user.perfil.rol.nombre == 'Administrador' %}
+                <td>
+                  <div class="inventory-row-actions">
+                    <a class="inventory-icon-button" href="{% url 'lote_editar' pk=lote.pk %}" aria-label="Modificar lote {{ lote.numero_lote }}" title="Modificar">
+                      <i class="bi bi-pencil" aria-hidden="true"></i>
+                    </a>
+                  </div>
+                </td>
+              {% endif %}
             </tr>
           {% empty %}
             <tr>

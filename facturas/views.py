@@ -10,6 +10,10 @@ from .models import Factura
 
 
 @login_required
+@administrador_requerido(
+    redirect_to="lista_ventas",
+    message="Solo un administrador puede consultar facturas.",
+)
 def lista_facturas(request):
     q = request.GET.get("q", "").strip()
     administrador = es_administrador(request.user)
@@ -42,6 +46,10 @@ def lista_facturas(request):
 
 
 @login_required
+@administrador_requerido(
+    redirect_to="lista_ventas",
+    message="Solo un administrador puede consultar facturas.",
+)
 def detalle_factura(request, pk):
     facturas = Factura.objects.select_related("proveedor")
     if not es_administrador(request.user):
