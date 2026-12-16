@@ -74,8 +74,8 @@ def iniciar_sesion(request):
 
 
 def cerrar_sesion(request):
-    if request.method not in {"GET", "POST"}:
-        return HttpResponseNotAllowed(["GET", "POST"])
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
     logout(request)
     return redirect("iniciar_sesion")
 
