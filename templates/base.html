@@ -84,21 +84,25 @@
               <div class="cm-nav-sublist">
                 <a class="cm-nav-sublink" href="{% url 'lista_ventas' %}">Listado de ventas</a>
                 <a class="cm-nav-sublink" href="{% url 'registrar_venta' %}">Registrar venta</a>
-                <a class="cm-nav-sublink" href="{% url 'lista_ventas_fiadas' %}">Listado de ventas fiadas</a>
+                {% if user.is_authenticated and user.perfil.rol.nombre == 'Administrador' %}
+                  <a class="cm-nav-sublink" href="{% url 'lista_ventas_fiadas' %}">Listado de ventas fiadas</a>
+                {% endif %}
               </div>
             </details>
             {% url 'lista_devoluciones' as lista_devoluciones_url %}
             {% url 'lista_bajas' as lista_bajas_url %}
-            {% if lista_devoluciones_url or lista_bajas_url %}
+            {% if user.is_authenticated and lista_devoluciones_url %}
               <details class="cm-nav-group">
                 <summary class="cm-nav-link cm-nav-summary">
                   <span class="cm-nav-icon" aria-hidden="true"><i class="bi bi-arrow-counterclockwise"></i></span>
-                  <span class="cm-nav-label">Devoluciones / Bajas</span>
+                  <span class="cm-nav-label">{% if user.is_superuser or user.perfil.rol.nombre == 'Administrador' %}Devoluciones / Bajas{% else %}Devoluciones{% endif %}</span>
                   <i class="bi bi-chevron-down cm-nav-chevron" aria-hidden="true"></i>
                 </summary>
                 <div class="cm-nav-sublist">
                   {% if lista_devoluciones_url %}<a class="cm-nav-sublink" href="{{ lista_devoluciones_url }}">Devoluciones</a>{% endif %}
+                  {% if user.is_superuser or user.perfil.rol.nombre == 'Administrador' %}
                   {% if lista_bajas_url %}<a class="cm-nav-sublink" href="{{ lista_bajas_url }}">Bajas</a>{% endif %}
+                  {% endif %}
                 </div>
               </details>
             {% endif %}
@@ -129,6 +133,7 @@
             {% url 'ventas_totales' as ventas_totales_url %}
             {% url 'productos_mayor_rotacion' as productos_mayor_rotacion_url %}
             {% url 'stock_productos' as stock_productos_url %}
+            {% if user.is_superuser or user.perfil.rol.nombre == 'Administrador' %}
             {% if panel_estadisticas_url or ventas_totales_url or productos_mayor_rotacion_url or stock_productos_url %}
               <details class="cm-nav-group">
                 <summary class="cm-nav-link cm-nav-summary">
@@ -144,6 +149,7 @@
                   <a class="cm-nav-sublink" href="{% url 'reportes_estadisticas' %}">Reportes</a>
                 </div>
               </details>
+            {% endif %}
             {% endif %}
             {% url 'lista_facturas' as lista_facturas_url %}
             {% url 'crear_factura' as crear_factura_url %}
@@ -177,16 +183,18 @@
               </div>
             </details>
             {% endif %}
-            <details class="cm-nav-group">
-              <summary class="cm-nav-link cm-nav-summary">
-                <span class="cm-nav-icon" aria-hidden="true"><i class="bi bi-cloud-arrow-down"></i></span>
-                <span class="cm-nav-label">Respaldos</span>
-                <i class="bi bi-chevron-down cm-nav-chevron" aria-hidden="true"></i>
-              </summary>
-              <div class="cm-nav-sublist">
-                <a class="cm-nav-sublink" href="{% url 'lista_respaldos' %}">Respaldos de base de datos</a>
-              </div>
-            </details>
+            {% if user.is_superuser or user.perfil.rol.nombre == 'Administrador' %}
+              <details class="cm-nav-group">
+                <summary class="cm-nav-link cm-nav-summary">
+                  <span class="cm-nav-icon" aria-hidden="true"><i class="bi bi-cloud-arrow-down"></i></span>
+                  <span class="cm-nav-label">Respaldos</span>
+                  <i class="bi bi-chevron-down cm-nav-chevron" aria-hidden="true"></i>
+                </summary>
+                <div class="cm-nav-sublist">
+                  <a class="cm-nav-sublink" href="{% url 'lista_respaldos' %}">Respaldos de base de datos</a>
+                </div>
+              </details>
+            {% endif %}
           </nav>
         </section>
       </div>
